@@ -3,8 +3,6 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { Header } from "@/components/header";
 import { SIGN_IN, WELCOME } from "@/lib/clerk-urls";
-import { IssueDialog } from "@/components/issue-dialog";
-import { PassDialog } from "@/components/pass-dialog";
 import { Toast } from "@/components/toast";
 
 /**
@@ -18,7 +16,7 @@ async function TeamOnly({ children }: { children: React.ReactNode }) {
   return children;
 }
 
-/** The signed-in app: header, screens, dialogs. The landing page at / has its own top bar. */
+/** The signed-in app: header, screens, toast. Screens bring their own dialogs. The landing page at / has its own top bar. */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
   return (
     <>
@@ -28,8 +26,6 @@ export default function AppLayout({ children }: { children: React.ReactNode }) {
           <TeamOnly>{children}</TeamOnly>
         </Suspense>
       </main>
-      <IssueDialog />
-      <PassDialog />
       <Toast />
     </>
   );

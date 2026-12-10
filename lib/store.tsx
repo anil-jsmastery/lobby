@@ -1,0 +1,180 @@
+"use client";
+
+// What the screens show: the team's data, read from the database on the server
+// and passed down through TeamProvider, plus this tab's own screen state (the
+// open folder, dialogs, toast, a ticking clock). Pages render with the request
+// time (see components/seeded.tsx and components/team-screen.tsx), so the
+// server HTML and the hydrating browser show exactly the same thing.
+
+import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import { PLANS, type PlanId } from "@/lib/fake/data";
+import type { TeamData } from "@/lib/types";
+
+export type LogFilter = "all" | "denied" | "files" | "passes";
+
+export type UiState = {
+  now: number;
+  /** The open folder's id; null means the first one. */
+  folder: string | null;
+  showHidden: boolean;
+  logFilter: LogFilter;
+  issue: null | { key: number; folder: string; issued?: { passId: string; secret: string } };
+  openPassId: string | null;
+  /** The New folder dialog, keyed so each opening starts empty. */
+  newFolder: number | null;
+  toast: null | { key: number; msg: string };
+  /** Until plans come from Clerk. */
+  plan: PlanId;
+  quotaGB: number;
+};
+
+const NowContext = createContext<number | null>(null);
+const TeamContext = createContext<TeamData | null>(null);
+
+/** The request time a page was rendered with. */
+export function NowProvider({ now, children }: { now: number; children: ReactNode }) {
+  return <NowContext.Provider value={now}>{children}</NowContext.Provider>;
+}
+
+export function TeamProvider({ now, data, children }: { now: number; data: TeamData; children: ReactNode }) {
+  return (
+    <NowProvider now={now}>
+      <TeamContext.Provider value={data}>{children}</TeamContext.Provider>
+    </NowProvider>
+  );
+}
+
+let state: UiState | null = null;
+const listeners = new Set<() => void>();
+let ticker: ReturnType<typeof setInterval> | undefined;
+let toastTimer: ReturnType<typeof setTimeout> | undefined;
+let counter = 0;
+
+// The starting state for one request time. Pure, so the server and the
+// hydrating browser build the same thing from the same `now`.
+let initialCache: UiState | null = null;
+function initial(now: number): UiState {
+  if (initialCache?.now !== now) {
+    initialCache = {
+      now, folder: null, showHidden: false, logFilter: "all", issue: null, openPassId: null,
+      newFolder: null, toast: null, plan: "team", quotaGB: 1000,
+    };
+  }
+  return initialCache;
+}
+
+/** For actions, which only run in the browser after a page has loaded. */
+function get(): UiState {
+  if (!state) state = initial(Date.now());
+  return state;
+}
+
+function set(fn: (s: UiState) => Partial<UiState>) {
+  const s = get();
+  state = { ...s, ...fn(s) };
+  listeners.forEach((l) => l());
+}
+
+function subscribe(l: () => void) {
+  listeners.add(l);
+  if (!ticker) ticker = setInterval(() => set(() => ({ now: Date.now() })), 1000);
+  return () => {
+    listeners.delete(l);
+    if (!listeners.size) {
+      clearInterval(ticker);
+      ticker = undefined;
+    }
+  };
+}
+
+/** This tab's screen state; null outside a page that knows the request time. */
+export function useUi(): UiState | null {
+  const seedNow = useContext(NowContext);
+  return useSyncExternalStore(
+    subscribe,
+    () => {
+      if (!state && seedNow !== null) state = initial(seedNow);
+      return state;
+    },
+    () => (seedNow === null ? null : initial(seedNow)),
+  );
+}
+
+export type Lobby = TeamData & Omit<UiState, "folder"> & { folder: string };
+
+/**
+ * The team's data and the screen state together. Null outside a team screen.
+ * Passes that ran out since the page loaded show as expired.
+ */
+export function useLobby(): Lobby | null {
+  const data = useContext(TeamContext);
+  const ui = useUi();
+  const passes = useMemo(
+    () => data?.passes.map((p) => (p.status === "active" && ui && p.expiresAt <= ui.now ? { ...p, status: "expired" as const } : p)),
+    [data, ui],
+  );
+  if (!data || !ui || !passes) return null;
+  const folder = data.folders.some((f) => f.id === ui.folder) ? ui.folder! : data.folders[0]?.id ?? "";
+  return { ...data, ...ui, passes, folder };
+}
+
+const noop = () => () => {};
+/** False on the server and while hydrating; true after. */
+export const useHydrated = () => useSyncExternalStore(noop, () => true, () => false);
+
+export function toast(msg: string) {
+  set(() => ({ toast: { key: counter++, msg } }));
+  clearTimeout(toastTimer);
+  toastTimer = setTimeout(() => set(() => ({ toast: null })), 2600);
+}
+
+/* drive */
+export const selectFolder = (id: string) => set(() => ({ folder: id, showHidden: false }));
+export const setShowHidden = (v: boolean) => set(() => ({ showHidden: v }));
+export const openNewFolder = () => set(() => ({ newFolder: counter++ }));
+export const closeNewFolder = () => set((s) => (s.newFolder === null ? {} : { newFolder: null }));
+
+// Files and passes live in Backblaze B2. Until it's connected, these say so
+// instead of pretending.
+const STORAGE_SOON = "This needs Backblaze B2, which isn't connected yet.";
+export const uploadFile = () => toast(`Uploads: ${STORAGE_SOON}`);
+// They take the id they'll act on, once they can.
+export const hideFile: (id: string) => void = () => toast(`Hiding files: ${STORAGE_SOON}`);
+export const restoreFile: (id: string) => void = () => toast(`Restoring files: ${STORAGE_SOON}`);
+export const runDrill = () => toast(`The delete drill: ${STORAGE_SOON}`);
+
+/* passes */
+export const openIssue = (folder?: string) => set((s) => ({ issue: { key: counter++, folder: folder ?? s.folder ?? "" } }));
+export const closeIssue = () => set((s) => (s.issue ? { issue: null } : {}));
+export const openPass = (id: string) => set(() => ({ openPassId: id }));
+export const closePass = () => set((s) => (s.openPassId ? { openPassId: null } : {}));
+
+export type IssueInput = { agent: string; folder: string; access: string; duration: string; runner: string };
+
+/** Returns false when the pass wasn't issued. */
+export function issuePass(input: IssueInput): boolean {
+  if (!input.agent.trim()) {
+    toast("Give the agent a name so you can spot it in the logbook.");
+    return false;
+  }
+  toast(`Passes: ${STORAGE_SOON}`);
+  return false;
+}
+
+export const voidPass: (id: string) => void = () => toast(`Voiding passes: ${STORAGE_SOON}`);
+
+/* logbook */
+export const setLogFilter = (f: LogFilter) => set(() => ({ logFilter: f }));
+
+/* plan */
+export function switchPlan(id: PlanId) {
+  const plan = PLANS.find((p) => p.id === id);
+  if (!plan) return;
+  set(() => ({ plan: id, quotaGB: plan.quotaGB }));
+  toast(`Switched to the ${plan.name} plan.`);
+}
+
+export function copyText(text: string) {
+  navigator.clipboard?.writeText(text).catch(() => {});
+  toast("Copied.");
+}

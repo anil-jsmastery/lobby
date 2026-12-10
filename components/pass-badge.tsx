@@ -3,9 +3,9 @@
 import type { CSSProperties } from "react";
 import { Ban, Eye, Folder, Plus } from "lucide-react";
 import { ACCESS } from "@/lib/pass-rules";
-import { folderName, type Pass } from "@/lib/fake/data";
-import { clock, left, progress } from "@/lib/fake/format";
-import { openPass, useHydrated, voidPass } from "@/lib/fake/store";
+import type { Pass } from "@/lib/types";
+import { clock, left, progress } from "@/lib/format";
+import { openPass, useHydrated, voidPass } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
 
 /** The pass as a lanyard badge. `big` is the copy shown inside dialogs. */
@@ -23,7 +23,7 @@ export function PassBadge({ p, now, big = false }: { p: Pass; now: number; big?:
       <div className="body">
         <span className="runner">{p.runner}</span>
         <h4>{big ? p.agent : <button onClick={() => openPass(p.id)}>{p.agent}</button>}</h4>
-        <span className="where"><Folder className="ic" aria-hidden />{folderName(p.folder)}</span>
+        <span className="where"><Folder className="ic" aria-hidden />{p.folderName}</span>
         <div className="valid">
           <span>
             <small>{p.status === "active" ? `Valid until ${hydrated ? clock(p.expiresAt) : ""}` : "Pass closed"}</small>

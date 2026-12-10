@@ -1,7 +1,7 @@
 "use client";
 
 import { Plus } from "lucide-react";
-import { openIssue, useLobby } from "@/lib/fake/store";
+import { openIssue, useLobby } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
 import { PassBadge } from "./pass-badge";
 
@@ -30,9 +30,18 @@ export function FrontDesk() {
         <span><b>{count("expired")}</b> expired</span>
         <span><b>{count("voided")}</b> voided</span>
       </div>
-      <div className="badges">
-        {s && passes.map((p) => <PassBadge key={p.id} p={p} now={s.now} />)}
-      </div>
+      {s && (passes.length ? (
+        <div className="badges">
+          {passes.map((p) => <PassBadge key={p.id} p={p} now={s.now} />)}
+        </div>
+      ) : (
+        <div className="sheet">
+          <p className="empty">
+            No agent has a pass yet.{" "}
+            {canManage ? "Issue one to let an agent into a single folder, for as long as you choose." : "A team admin can issue one."}
+          </p>
+        </div>
+      ))}
     </>
   );
 }

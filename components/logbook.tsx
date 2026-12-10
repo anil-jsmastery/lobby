@@ -3,9 +3,9 @@
 import {
   Ban, CircleSlash, Clock, File, IdCard, MessageSquare, Play, RotateCcw, ShieldCheck, Upload, EyeOff,
 } from "lucide-react";
-import type { EventKind, LogEvent } from "@/lib/fake/data";
-import { when } from "@/lib/fake/format";
-import { restoreFile, runDrill, setLogFilter, useHydrated, useLobby, type LogFilter } from "@/lib/fake/store";
+import type { EventKind, LogEvent } from "@/lib/types";
+import { when } from "@/lib/format";
+import { restoreFile, runDrill, setLogFilter, useHydrated, useLobby, type LogFilter } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
 
 const FILTERS: { id: LogFilter; label: string }[] = [
@@ -55,7 +55,7 @@ export function Logbook() {
       <div className="sheet">
         <ul className="log">
           {s && (events.length ? events.map((e) => <Entry key={e.id} e={e} now={s.now} />) : (
-            <li><span /><span /><div className="muted">Nothing here yet.</div></li>
+            <li><span /><span /><div className="muted">{s.events.length ? "Nothing here yet." : "Nothing in the logbook yet. Passes, files and agents turned away at the door show up here."}</div></li>
           ))}
         </ul>
       </div>
@@ -68,7 +68,7 @@ function Entry({ e, now }: { e: LogEvent; now: number }) {
   // Clock times and dates depend on the viewer's time zone, so only the browser renders them.
   const hydrated = useHydrated();
   return (
-    <li className={`${e.kind}${e.fresh ? " arrive" : ""}`}>
+    <li className={e.kind}>
       <time title={hydrated ? new Date(e.at).toLocaleString() : undefined}>{hydrated ? when(e.at, now) : ""}</time>
       <span className={`pict ${e.actor.type}`}><Pict className="ic" aria-hidden /></span>
       <div className="what">

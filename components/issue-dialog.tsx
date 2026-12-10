@@ -2,9 +2,9 @@
 
 import type { FormEvent } from "react";
 import { Copy, Eye, IdCard, Lock, Plus, X } from "lucide-react";
-import { passPrefix, type Access } from "@/lib/pass-rules";
-import { DURATIONS, FOLDERS, RUNNERS, TEAM, type Pass } from "@/lib/fake/data";
-import { closeIssue, copyText, issuePass, useLobby } from "@/lib/fake/store";
+import { passPrefix } from "@/lib/pass-rules";
+import { DURATIONS, RUNNERS, type Folder, type Pass } from "@/lib/types";
+import { closeIssue, copyText, issuePass, useLobby } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
 import { Modal } from "./modal";
 import { PassBadge } from "./pass-badge";
@@ -17,11 +17,13 @@ export function IssueDialog() {
   return (
     <Modal open={!!issue} onClose={closeIssue} aria-labelledby="issue-title">
       {issue && s && (issued && issue.issued
-        ? <Issued p={issued} secret={issue.issued.secret} now={s.now} />
-        : <IssueForm key={issue.key} folder={issue.folder} />)}
+        ? <Issued p={issued} secret={issue.issued.secret} now={s.now} prefix={passPrefix(s.teamId, slugOf(s.folders, issued.folder))} />
+        : <IssueForm key={issue.key} folder={issue.folder} folders={s.folders} />)}
     </Modal>
   );
 }
+
+const slugOf = (folders: Folder[], id: string) => folders.find((f) => f.id === id)?.slug ?? "";
 
 function CloseButton() {
   return (
@@ -29,7 +31,7 @@ function CloseButton() {
   );
 }
 
-function IssueForm({ folder }: { folder: string }) {
+function IssueForm({ folder, folders }: { folder: string; folders: Folder[] }) {
   function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     const form = e.currentTarget;
@@ -37,7 +39,7 @@ function IssueForm({ folder }: { folder: string }) {
     const ok = issuePass({
       agent: String(fd.get("agent") ?? ""),
       folder: String(fd.get("folder")),
-      access: fd.get("access") as Access,
+      access: String(fd.get("access")),
       duration: String(fd.get("duration")),
       runner: String(fd.get("runner") ?? ""),
     });
@@ -57,7 +59,7 @@ function IssueForm({ folder }: { folder: string }) {
         <label className="f">Agent name<input name="agent" placeholder="e.g. Research agent" autoComplete="off" data-autofocus /></label>
         <label className="f">Folder
           <select name="folder" defaultValue={folder}>
-            {FOLDERS.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
+            {folders.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
           </select>
         </label>
         <fieldset>
@@ -97,8 +99,8 @@ function IssueForm({ folder }: { folder: string }) {
   );
 }
 
-function Issued({ p, secret, now }: { p: Pass; secret: string; now: number }) {
-  const name = `lobby-${p.folder}`;
+function Issued({ p, secret, now, prefix }: { p: Pass; secret: string; now: number; prefix: string }) {
+  const name = `lobby-${prefix.split("/").at(-2)}`;
   const claude = `claude mcp add ${name} \\\n  -e B2_APPLICATION_KEY_ID=${p.keyId} \\\n  -e B2_APPLICATION_KEY=${secret} \\\n  -- npx -y @backblaze-labs/b2-mcp`;
   const json = JSON.stringify(
     { mcpServers: { [name]: { command: "npx", args: ["-y", "@backblaze-labs/b2-mcp"], env: { B2_APPLICATION_KEY_ID: p.keyId, B2_APPLICATION_KEY: secret } } } },
@@ -123,7 +125,7 @@ function Issued({ p, secret, now }: { p: Pass; secret: string; now: number }) {
             </div>
             <dl className="kv">
               <dt>B2 key ID</dt><dd><code>{p.keyId}</code></dd>
-              <dt>Key prefix</dt><dd><code>{passPrefix(TEAM.slug, p.folder)}</code></dd>
+              <dt>Key prefix</dt><dd><code>{prefix}</code></dd>
             </dl>
           </div>
         </div>
