@@ -1,0 +1,121 @@
+"use client";
+
+import { Fragment } from "react";
+import {
+  Bot, ChevronRight, Download, Eye, EyeOff, File, FileArchive, FileSpreadsheet, FileText,
+  Folder, FolderPlus, IdCard, Image as ImageIcon, Link as LinkIcon, Plus, RotateCcw, Upload,
+} from "lucide-react";
+import { FOLDERS, folderName, type DriveFile, type FileType } from "@/lib/fake/data";
+import { ago, formatGB, formatQuota } from "@/lib/fake/format";
+import {
+  hideFile, openIssue, openPass, restoreFile, selectFolder, setShowHidden, toast, uploadFile, useLobby,
+} from "@/lib/fake/store";
+
+const FILE_ICONS: Record<FileType, typeof File> = {
+  pdf: FileText, doc: FileText, sheet: FileSpreadsheet, image: ImageIcon, archive: FileArchive,
+};
+
+export function Drive() {
+  const s = useLobby();
+  if (!s) return null;
+
+  const files = s.files
+    .filter((f) => f.folder === s.folder && (s.showHidden || !f.hidden))
+    .sort((a, b) => Number(!!a.hidden) - Number(!!b.hidden) || b.at - a.at);
+  const hiddenCount = s.files.filter((f) => f.folder === s.folder && f.hidden).length;
+  const passes = s.passes.filter((p) => p.folder === s.folder && p.status === "active");
+  const name = folderName(s.folder);
+
+  return (
+    <div className="drive">
+      <aside className="board" aria-label="Folders">
+        <h2><Folder className="ic" aria-hidden />Directory</h2>
+        <div>
+          {FOLDERS.map((f) => (
+            <button key={f.id} aria-current={f.id === s.folder} onClick={() => selectFolder(f.id)}>
+              <span className="arrow"><ChevronRight className="ic" aria-hidden /></span>
+              <span>{f.name}</span>
+              <small>{f.files} files</small>
+            </button>
+          ))}
+        </div>
+        <div className="meter">
+          <b>{formatGB(s.usedGB)}</b> <span style={{ color: "#9DA4AC" }}>of {formatQuota(s.quotaGB)}</span>
+          <div className="bar"><i style={{ width: `${Math.min(100, (s.usedGB / s.quotaGB) * 100)}%` }} /></div>
+          <small>Stored on Backblaze B2, encrypted at rest</small>
+        </div>
+      </aside>
+
+      <div className="sheet">
+        <div className="sheet-bar">
+          <h2>{name}</h2>
+          <div className="actions">
+            <button className="btn" onClick={() => toast("New folder: name it, then drop files in.")}><FolderPlus className="ic" aria-hidden />New folder</button>
+            <button className="btn" onClick={() => openIssue()}><IdCard className="ic" aria-hidden />Give an agent a pass</button>
+            <button className="btn primary" onClick={uploadFile}><Upload className="ic" aria-hidden />Upload</button>
+          </div>
+        </div>
+        <div className="access-strip">
+          <span>
+            {passes.length ? (
+              <>
+                Passes for this folder:
+                {passes.map((p) => (
+                  <Fragment key={p.id}>
+                    {" "}
+                    <button className={`mini-badge ${p.access}`} onClick={() => openPass(p.id)}>
+                      {p.access === "look" ? <Eye className="ic" aria-hidden /> : <Plus className="ic" aria-hidden />}
+                      {p.agent}
+                    </button>
+                  </Fragment>
+                ))}
+              </>
+            ) : "No agent has a pass for this folder."}
+          </span>
+          <label className="toggle">
+            <input type="checkbox" checked={s.showHidden} onChange={(e) => setShowHidden(e.target.checked)} />
+            <span>Show hidden ({hiddenCount})</span>
+          </label>
+        </div>
+        <table className="files">
+          <thead>
+            <tr>
+              <th>Name</th><th className="col-by">Added by</th><th className="col-at">Changed</th><th>Size</th>
+              <th><span className="sr">Actions</span></th>
+            </tr>
+          </thead>
+          <tbody>
+            {files.length ? files.map((f) => <FileRow key={f.id} f={f} now={s.now} />) : (
+              <tr><td colSpan={5} className="empty">{name} is empty. Upload a file, or give an agent a Look &amp; add pass.</td></tr>
+            )}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  );
+}
+
+function FileRow({ f, now }: { f: DriveFile; now: number }) {
+  const Icon = FILE_ICONS[f.type] ?? File;
+  return (
+    <tr className={f.hidden ? "hidden-row" : undefined}>
+      <td><span className="fname"><Icon className="ic" aria-hidden />{f.name}</span></td>
+      <td className="col-by"><span className="by">{f.by.type === "agent" && <Bot className="ic" aria-hidden />}{f.by.name}</span></td>
+      <td className="col-at muted">{ago(f.at, now)}</td>
+      <td className="muted">{f.size}</td>
+      <td>
+        <div className="rowact">
+          {f.hidden ? (
+            <button className="btn sm" onClick={() => restoreFile(f.id)}><RotateCcw className="ic" aria-hidden />Restore</button>
+          ) : (
+            <>
+              <button className="iconbtn" aria-label={`Download ${f.name}`} onClick={() => toast("Download started. The link works for 15 minutes.")}><Download className="ic" aria-hidden /></button>
+              <button className="iconbtn" aria-label="Copy share link" onClick={() => toast("Share link copied. It works for 7 days.")}><LinkIcon className="ic" aria-hidden /></button>
+              <button className="iconbtn" aria-label={`Hide ${f.name}`} onClick={() => hideFile(f.id)}><EyeOff className="ic" aria-hidden /></button>
+            </>
+          )}
+        </div>
+      </td>
+    </tr>
+  );
+}
