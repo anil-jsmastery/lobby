@@ -1,0 +1,711 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Lobby · Wayfinding prototype</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Overpass:wght@400;600;800;900&family=Overpass+Mono&display=swap" rel="stylesheet">
+<style>
+:root{
+  --yellow:#FFCC00; --graphite:#23272D; --graphite-2:#31363E; --graphite-3:#4A515B;
+  --blue:#1756A9; --green:#127548; --red:#D3362D; --grey:#8C939B;
+  --paper:#EEF0EC; --white:#FFFFFF; --ink:#1B1E22; --muted:#5D646C; --line:#D5D9D3;
+  --sans:'Overpass',system-ui,sans-serif; --mono:'Overpass Mono',ui-monospace,monospace;
+}
+*{box-sizing:border-box}
+html,body{margin:0}
+body{font:16px/1.5 var(--sans);color:var(--ink);background:var(--paper);-webkit-font-smoothing:antialiased}
+button,input,select{font:inherit;color:inherit}
+.ic{width:20px;height:20px;flex:none}
+:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.sr{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0)}
+
+/* header */
+header{background:var(--graphite);color:#fff;display:flex;align-items:stretch;gap:24px;padding:0 28px;min-height:68px;position:sticky;top:0;z-index:5}
+.brand{display:flex;align-items:center;gap:10px;font-weight:900;font-size:24px;letter-spacing:-.02em}
+.brand .mark{width:34px;height:34px;background:var(--yellow);color:var(--graphite);display:grid;place-items:center;border-radius:6px}
+.brand .mark .ic{width:20px;height:20px;stroke-width:2.5}
+nav{display:flex;align-items:stretch;gap:2px}
+nav a{white-space:nowrap;display:flex;align-items:center;gap:8px;padding:0 16px;color:#C9CED4;text-decoration:none;font-weight:600;border-bottom:4px solid transparent;border-top:4px solid transparent}
+nav a:hover{color:#fff}
+nav a[aria-current=page]{color:#fff;border-bottom-color:var(--yellow)}
+.hright{margin-left:auto;display:flex;align-items:center;gap:14px}
+.team{display:flex;align-items:center;gap:8px;background:var(--graphite-2);border:0;border-radius:6px;padding:8px 12px;cursor:pointer;color:#fff;font-weight:600}
+.avatar{width:34px;height:34px;border-radius:50%;background:var(--yellow);color:var(--graphite);display:grid;place-items:center;font-weight:800;font-size:13px}
+
+main{max-width:1240px;margin:0 auto;padding:36px 28px 80px}
+.head{display:flex;align-items:flex-end;gap:20px;flex-wrap:wrap;margin-bottom:28px}
+.head h1{font-weight:900;font-size:52px;line-height:1;letter-spacing:-.025em;margin:0}
+.head p{margin:10px 0 0;color:var(--muted);max-width:58ch;font-size:17px}
+.head .actions{margin-left:auto;display:flex;gap:10px;flex-wrap:wrap}
+.btn{display:inline-flex;align-items:center;gap:8px;border:2px solid var(--graphite);background:var(--white);color:var(--graphite);padding:9px 16px;border-radius:6px;font-weight:700;cursor:pointer;white-space:nowrap}
+.btn:hover{background:#F6F7F4}
+.btn.primary{background:var(--graphite);color:#fff}
+.btn.primary:hover{background:var(--graphite-2)}
+.btn.yellow{background:var(--yellow);border-color:var(--yellow);color:var(--graphite)}
+.btn.ghost{border-color:transparent;background:transparent}
+.btn.danger{border-color:var(--red);color:var(--red)}
+.btn.danger:hover{background:#FBEAE9}
+.btn.sm{padding:4px 10px;font-size:14px;border-width:1.5px}
+.muted{color:var(--muted)}
+
+/* drive: directory board + files */
+.drive{display:grid;grid-template-columns:320px 1fr;gap:24px;align-items:start}
+.board{background:var(--graphite);color:#fff;border-radius:10px;padding:18px 0 10px;position:sticky;top:92px}
+.board h2{font-weight:900;font-size:22px;margin:0 20px 10px;letter-spacing:-.01em;display:flex;align-items:center;gap:10px}
+.board h2 .ic{color:var(--yellow)}
+.board button{all:unset;box-sizing:border-box;cursor:pointer;width:100%;display:flex;align-items:center;gap:12px;padding:11px 20px;border-top:1px solid var(--graphite-2);font-weight:600;font-size:17px}
+.board button:hover{background:var(--graphite-2)}
+.board button:focus-visible{outline:3px solid var(--yellow);outline-offset:-3px}
+.board button span:nth-child(2){flex:1}
+.board button small{font-family:var(--mono);color:#9DA4AC;font-size:13px}
+.board button .arrow{width:26px;height:26px;border-radius:5px;display:grid;place-items:center;background:var(--graphite-3);color:#fff}
+.board button[aria-current=true]{background:var(--yellow);color:var(--graphite)}
+.board button[aria-current=true] small{color:var(--graphite)}
+.board button[aria-current=true] .arrow{background:var(--graphite);color:var(--yellow)}
+.meter{margin:14px 20px 6px;padding-top:14px;border-top:1px solid var(--graphite-3)}
+.meter b{font-weight:800;font-size:20px}
+.meter .bar{height:10px;background:var(--graphite-3);border-radius:2px;margin:8px 0;overflow:hidden}
+.meter .bar i{display:block;height:100%;background:var(--yellow)}
+.meter small{color:#9DA4AC;font-size:13px}
+
+.sheet{background:var(--white);border-radius:10px;border:1px solid var(--line);overflow:hidden}
+.sheet-bar{display:flex;align-items:center;gap:12px;padding:14px 20px;border-bottom:2px solid var(--graphite);flex-wrap:wrap}
+.sheet-bar h2{font-weight:900;font-size:28px;margin:0;letter-spacing:-.02em}
+.sheet-bar .actions{margin-left:auto;display:flex;gap:8px;flex-wrap:wrap}
+.access-strip{display:flex;align-items:center;gap:10px;flex-wrap:wrap;padding:12px 20px;background:#F6F7F4;border-bottom:1px solid var(--line);font-size:15px;color:var(--muted)}
+.mini-badge{display:inline-flex;align-items:center;gap:6px;border-radius:4px;padding:3px 10px 2px;font-weight:700;color:#fff;font-size:14px;cursor:pointer;border:0}
+.mini-badge.look{background:var(--blue)}
+.mini-badge.look_add{background:var(--green)}
+.mini-badge .ic{width:15px;height:15px}
+.toggle{margin-left:auto;display:flex;gap:8px;align-items:center;cursor:pointer}
+.toggle input{accent-color:var(--graphite);width:16px;height:16px}
+table{width:100%;border-collapse:collapse}
+th{text-align:left;font-weight:700;font-size:14px;color:var(--muted);padding:10px 20px;border-bottom:1px solid var(--line)}
+td{padding:12px 20px;border-bottom:1px solid #E7EAE5}
+tr:last-child td{border-bottom:0}
+.fname{display:flex;gap:12px;align-items:center;font-weight:600}
+.fname .ic{color:var(--muted)}
+.by{display:inline-flex;align-items:center;gap:6px}
+.by .ic{width:16px;height:16px;color:var(--green)}
+tr.hidden-row td{color:#A2A8AE}
+tr.hidden-row .fname{text-decoration:line-through}
+.rowact{display:flex;justify-content:flex-end;gap:4px}
+.iconbtn{all:unset;cursor:pointer;padding:7px;border-radius:6px;display:grid;place-items:center;color:var(--muted)}
+.iconbtn:hover{background:var(--paper);color:var(--ink)}
+.iconbtn:focus-visible{outline:3px solid var(--blue)}
+.empty{text-align:center;padding:54px;color:var(--muted)}
+
+/* badges */
+.counts{display:flex;gap:10px;margin:-10px 0 26px;flex-wrap:wrap}
+.counts span{background:var(--white);border:1px solid var(--line);border-radius:6px;padding:6px 12px;font-weight:600}
+.counts b{font-weight:900}
+.badges{display:grid;grid-template-columns:repeat(auto-fill,minmax(min(230px,100%),1fr));gap:26px}
+.badge{position:relative;background:var(--white);border-radius:12px;border:1px solid var(--line);box-shadow:0 2px 0 var(--line);display:flex;flex-direction:column;overflow:hidden;min-height:360px}
+.badge .slot{width:54px;height:10px;border-radius:5px;background:var(--paper);border:1px solid var(--line);margin:14px auto 12px}
+.badge .band{color:#fff;padding:14px 18px;display:flex;align-items:center;gap:12px}
+.badge.look .band{background:var(--blue)}
+.badge.look_add .band{background:var(--green)}
+.badge .band .ic{width:34px;height:34px;stroke-width:2.2}
+.badge .band b{font-weight:900;font-size:24px;line-height:1;letter-spacing:-.01em}
+.badge .body{padding:16px 18px 18px;display:flex;flex-direction:column;gap:4px;flex:1}
+.badge h4{margin:0;font-weight:900;font-size:24px;line-height:1.1;letter-spacing:-.015em}
+.badge h4 button{all:unset;cursor:pointer}
+.badge h4 button::after{content:'';position:absolute;inset:0}
+.badge:has(h4 button:focus-visible){outline:3px solid var(--blue);outline-offset:3px}
+.badge .where{display:flex;align-items:center;gap:6px;font-weight:600;color:var(--muted)}
+.badge .where .ic{width:16px;height:16px}
+.badge .valid{margin-top:auto;padding-top:14px;border-top:2px dashed var(--line);display:flex;align-items:flex-end;justify-content:space-between;gap:8px}
+.badge .valid small{display:block;font-size:13px;color:var(--muted);font-weight:600}
+.badge .valid strong{font-weight:900;font-size:22px;font-variant-numeric:tabular-nums}
+.badge .void{position:relative;z-index:1}
+.badge .timebar{height:6px;background:var(--paper)}
+.badge .timebar i{display:block;height:100%;width:calc(var(--left,0)*100%);background:var(--yellow);transition:width 1s linear}
+.badge .runner{font-family:var(--mono);font-size:12px;color:var(--muted)}
+.badge.expired .band{background:var(--grey)}
+.badge.expired h4,.badge.voided h4{color:#7A8189}
+.badge.voided .band{background:var(--red)}
+.badge.voided::before{content:'';position:absolute;inset:0;background:repeating-linear-gradient(135deg,transparent 0 22px,rgba(211,54,45,.06) 22px 44px);pointer-events:none}
+
+/* logbook */
+.filters{display:flex;gap:8px;margin-bottom:16px;flex-wrap:wrap}
+.filters button{all:unset;cursor:pointer;padding:7px 16px 5px;border-radius:6px;border:2px solid var(--graphite);background:var(--white);font-weight:700}
+.filters button[aria-pressed=true]{background:var(--graphite);color:#fff}
+.filters button:focus-visible{outline:3px solid var(--blue);outline-offset:2px}
+.log{list-style:none;margin:0;padding:0}
+.log li{display:grid;grid-template-columns:72px 44px 1fr auto;gap:14px;padding:14px 20px;border-bottom:1px solid #E7EAE5;align-items:start}
+.log li:last-child{border-bottom:0}
+.log time{font-family:var(--mono);font-size:14px;color:var(--muted);padding-top:3px}
+.log .pict{width:36px;height:36px;border-radius:6px;display:grid;place-items:center;background:var(--paper);color:var(--graphite)}
+.log .pict.agent{background:#E3ECF7;color:var(--blue)}
+.log li.denied .pict{background:var(--red);color:#fff;border-radius:50%}
+.log li.summary .pict{background:var(--green);color:#fff}
+.log .what b{font-weight:800}
+.log .what p{margin:2px 0 0}
+.log .detail{font-family:var(--mono);font-size:13px;color:var(--muted);margin-top:6px;word-break:break-word}
+.log li.denied{background:#FDF1F0}
+.log li.summary{background:#EBF5EF}
+.sign{display:inline-flex;align-items:center;gap:6px;background:var(--red);color:#fff;font-weight:800;font-size:14px;padding:4px 10px 2px;border-radius:4px;white-space:nowrap}
+.log li.arrive{animation:arrive .6s ease-out}
+@keyframes arrive{from{box-shadow:inset 8px 0 0 var(--yellow)}}
+
+/* plans */
+.plans{display:grid;grid-template-columns:repeat(3,1fr);gap:20px}
+.plan{background:var(--white);border:1px solid var(--line);border-radius:10px;overflow:hidden;display:flex;flex-direction:column}
+.plan .plate{background:var(--graphite);color:#fff;padding:18px 22px}
+.plan.current .plate{background:var(--yellow);color:var(--graphite)}
+.plan h3{margin:0;font-weight:900;font-size:28px;letter-spacing:-.02em}
+.plan .price{font-weight:900;font-size:40px;line-height:1.1;margin-top:6px}
+.plan .price small{font-size:15px;font-weight:600;margin-left:6px;opacity:.8}
+.plan ul{list-style:none;margin:0;padding:18px 22px;display:flex;flex-direction:column;gap:9px}
+.plan li{display:flex;gap:8px}
+.plan li .ic{color:var(--green);width:18px;height:18px;margin-top:2px}
+.plan .btn{margin:auto 22px 22px;justify-content:center}
+.note{color:var(--muted);font-size:14px;margin-top:16px}
+
+/* dialogs */
+dialog{border:0;padding:0;border-radius:12px;width:min(640px,calc(100vw - 32px));box-shadow:0 30px 80px -20px rgba(0,0,0,.45)}
+dialog::backdrop{background:rgba(35,39,45,.6)}
+.dlg-head{background:var(--graphite);color:#fff;display:flex;align-items:flex-start;gap:12px;padding:20px 24px}
+.dlg-head h2{font-weight:900;font-size:30px;margin:0;letter-spacing:-.02em;line-height:1.1}
+.dlg-head p{margin:6px 0 0;color:#C9CED4;font-size:15px}
+.dlg-head .iconbtn{margin-left:auto;color:#C9CED4}
+.dlg-head .iconbtn:hover{background:var(--graphite-2);color:#fff}
+.dlg-body{padding:22px 24px 24px;display:flex;flex-direction:column;gap:18px}
+label.f{display:flex;flex-direction:column;gap:6px;font-weight:700}
+label.f input,label.f select{font-weight:400;border:2px solid var(--line);border-radius:6px;padding:10px 12px;background:#fff}
+label.f input:focus,label.f select:focus{border-color:var(--graphite);outline:0}
+fieldset{border:0;margin:0;padding:0}
+legend{font-weight:700;margin-bottom:8px}
+.choices{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.choice{position:relative;border:2px solid var(--line);border-radius:8px;padding:12px 14px;cursor:pointer;display:flex;gap:12px;align-items:flex-start}
+.choice input{position:absolute;opacity:0}
+.choice .sw{width:36px;height:36px;border-radius:6px;display:grid;place-items:center;color:#fff;flex:none}
+.choice b{display:block;font-weight:800}
+.choice small{color:var(--muted);font-size:14px;line-height:1.35;display:block}
+.choice:has(input:checked){border-color:var(--graphite);background:#F6F7F4}
+.choice:has(input:focus-visible){outline:3px solid var(--blue)}
+.durs{display:flex;gap:8px;flex-wrap:wrap}
+.durs .choice{padding:8px 14px 6px;font-weight:700}
+.dlg-foot{display:flex;justify-content:flex-end;gap:10px}
+.code{background:var(--graphite);color:#E9ECEF;border-radius:8px;padding:14px 16px;font:13px/1.65 var(--mono);white-space:pre-wrap;word-break:break-all;position:relative}
+.code .iconbtn{position:absolute;right:8px;top:8px;color:#C9CED4}
+.code .iconbtn:hover{background:var(--graphite-2);color:#fff}
+.warn{display:flex;gap:10px;align-items:flex-start;background:#FFF6D1;border-left:6px solid var(--yellow);padding:12px 14px;font-weight:600}
+.issued-wrap{display:flex;gap:20px;align-items:flex-start}
+.issued-wrap .badge{width:230px;flex:none;min-height:330px}
+.kv{display:grid;grid-template-columns:140px 1fr;gap:8px 14px;margin:0;font-size:15px}
+.kv dt{color:var(--muted);font-weight:600}
+.kv dd{margin:0;word-break:break-all}
+.kv code,.caps code{font:13px var(--mono);background:var(--paper);border-radius:4px;padding:2px 6px}
+.caps{display:flex;flex-wrap:wrap;gap:6px}
+h5{font-weight:800;font-size:16px;margin:0}
+.mini-log{list-style:none;padding:0;margin:0;display:flex;flex-direction:column;gap:8px;font-size:15px}
+.mini-log li{display:flex;gap:12px}
+.mini-log time{font-family:var(--mono);font-size:13px;color:var(--muted);min-width:56px;padding-top:2px}
+.mini-log li.denied{color:var(--red);font-weight:600}
+#toast{position:fixed;left:50%;bottom:24px;transform:translate(-50%,20px);opacity:0;background:var(--yellow);color:var(--graphite);font-weight:700;padding:12px 20px 10px;border-radius:6px;transition:.25s;pointer-events:none;z-index:9;box-shadow:0 10px 30px -10px rgba(0,0,0,.4)}
+#toast.show{opacity:1;transform:translate(-50%,0)}
+
+@media (max-width:960px){
+  header{flex-wrap:wrap;padding:10px 16px;gap:8px}
+  nav{order:3;width:100%;overflow:auto}
+  nav a{padding:10px 12px}
+  .team span{display:none}
+  main{padding:24px 16px 60px}
+  .head h1{font-size:38px}
+  .drive{grid-template-columns:1fr}
+  .board{position:static}
+  .plans{grid-template-columns:1fr}
+  .col-by,.col-at{display:none}
+  .log li{grid-template-columns:44px 1fr}
+  .log time,.log li>div:last-child{grid-column:2}
+  .issued-wrap{flex-direction:column}
+}
+@media (prefers-reduced-motion:reduce){*{transition:none!important;animation:none!important}}
+</style>
+</head>
+<body>
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><symbol id="i-folder" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol><symbol id="i-folder-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 14 1.5-2.9A2 2 0 0 1 9.24 10H20a2 2 0 0 1 1.94 2.5l-1.54 6a2 2 0 0 1-1.95 1.5H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h3.9a2 2 0 0 1 1.69.9l.81 1.2a2 2 0 0 0 1.67.9H18a2 2 0 0 1 2 2v2" /></symbol><symbol id="i-folder-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 10v6" /> <path d="M9 13h6" /> <path d="M20 20a2 2 0 0 0 2-2V8a2 2 0 0 0-2-2h-7.9a2 2 0 0 1-1.69-.9L9.6 3.9A2 2 0 0 0 7.93 3H4a2 2 0 0 0-2 2v13a2 2 0 0 0 2 2Z" /></symbol><symbol id="i-file" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /></symbol><symbol id="i-file-text" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M10 9H8" /> <path d="M16 13H8" /> <path d="M16 17H8" /></symbol><symbol id="i-file-spreadsheet" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M6 22a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h8a2.4 2.4 0 0 1 1.704.706l3.588 3.588A2.4 2.4 0 0 1 20 8v12a2 2 0 0 1-2 2z" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 13h2" /> <path d="M14 13h2" /> <path d="M8 17h2" /> <path d="M14 17h2" /></symbol><symbol id="i-file-archive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.659 22H18a2 2 0 0 0 2-2V8a2.4 2.4 0 0 0-.706-1.706l-3.588-3.588A2.4 2.4 0 0 0 14 2H6a2 2 0 0 0-2 2v11.5" /> <path d="M14 2v5a1 1 0 0 0 1 1h5" /> <path d="M8 12v-1" /> <path d="M8 18v-2" /> <path d="M8 7V6" /> <circle cx="8" cy="20" r="2" /></symbol><symbol id="i-image" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="18" x="3" y="3" rx="2" ry="2" /> <circle cx="9" cy="9" r="2" /> <path d="m21 15-3.086-3.086a2 2 0 0 0-2.828 0L6 21" /></symbol><symbol id="i-upload" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3v12" /> <path d="m17 8-5-5-5 5" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /></symbol><symbol id="i-download" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 15V3" /> <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" /> <path d="m7 10 5 5 5-5" /></symbol><symbol id="i-link" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m11 6 1.5-1.5a5 5 0 0 1 8.415 3.51A5 5 0 0 1 19.5 11.5L18 13" /> <path d="m13 18-1.5 1.5a5 5 0 0 1-8.415-3.51A5 5 0 0 1 4.5 12.5L6 11" /> <path d="m9 15 6-6" /></symbol><symbol id="i-eye-off" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10.733 5.076a10.744 10.744 0 0 1 11.205 6.575 1 1 0 0 1 0 .696 10.8 10.8 0 0 1-1.444 2.49" /> <path d="M14.084 14.158a3 3 0 0 1-4.242-4.242" /> <path d="M17.479 17.499a10.75 10.75 0 0 1-15.417-5.151 1 1 0 0 1 0-.696 10.75 10.75 0 0 1 4.446-5.143" /> <path d="m2 2 20 20" /></symbol><symbol id="i-eye" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.062 12.348a1 1 0 0 1 0-.696 10.75 10.75 0 0 1 19.876 0 1 1 0 0 1 0 .696 10.75 10.75 0 0 1-19.876 0" /> <circle cx="12" cy="12" r="3" /></symbol><symbol id="i-rotate-ccw" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" /> <path d="M3 3v5h5" /></symbol><symbol id="i-key-round" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M2.586 17.414A2 2 0 0 0 2 18.828V21a1 1 0 0 0 1 1h3a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h1a1 1 0 0 0 1-1v-1a1 1 0 0 1 1-1h.172a2 2 0 0 0 1.414-.586l.814-.814a6.5 6.5 0 1 0-4-4z" /> <circle cx="16.5" cy="7.5" r=".5" fill="currentColor" /></symbol><symbol id="i-id-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13 19a4 4 0 0 0-8 0" /> <path d="M16 10h2" /> <path d="M16 14h2" /> <circle cx="9" cy="12" r="3" /> <rect x="2" y="5" width="20" height="14" rx="2" /></symbol><symbol id="i-shield-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m14.5 9.5-5 5" /> <path d="m9.5 9.5 5 5" /></symbol><symbol id="i-shield-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z" /> <path d="m9 12 2 2 4-4" /></symbol><symbol id="i-clock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M12 6v6l4 2" /></symbol><symbol id="i-ban" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <path d="M4.929 4.929 19.07 19.071" /></symbol><symbol id="i-plus" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 12h14" /> <path d="M12 5v14" /></symbol><symbol id="i-copy" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="14" height="14" x="8" y="8" rx="2" ry="2" /> <path d="M4 16c-1.1 0-2-.9-2-2V4c0-1.1.9-2 2-2h10c1.1 0 2 .9 2 2" /></symbol><symbol id="i-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 6 9 17l-5-5" /></symbol><symbol id="i-x" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M18 6 6 18" /> <path d="m6 6 12 12" /></symbol><symbol id="i-search" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m21 21-4.34-4.34" /> <circle cx="11" cy="11" r="8" /></symbol><symbol id="i-chevron-down" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6" /></symbol><symbol id="i-chevron-right" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m9 18 6-6-6-6" /></symbol><symbol id="i-users" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2" /> <path d="M16 3.128a4 4 0 0 1 0 7.744" /> <path d="M22 21v-2a4 4 0 0 0-3-3.87" /> <circle cx="9" cy="7" r="4" /></symbol><symbol id="i-hard-drive" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M10 16h.01" /> <path d="M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z" /> <path d="M21.946 12.013H2.054" /> <path d="M6 16h.01" /></symbol><symbol id="i-book-open" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 5v16" /> <path d="M20.001 19A2 2 0 0 0 22 17V5a2 2 0 0 0-1.999-2L16 3.002A5 5 0 0 0 12 5a5 5 0 0 0-4-2H4a2 2 0 0 0-2 2v12a2 2 0 0 0 1.999 2H8a5 5 0 0 1 4 2 5 5 0 0 1 4-2z" /></symbol><symbol id="i-notebook-pen" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M13.4 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-7.4" /> <path d="M2 6h4" /> <path d="M2 10h4" /> <path d="M2 14h4" /> <path d="M2 18h4" /> <path d="M21.378 5.626a1 1 0 1 0-3.004-3.004l-5.01 5.012a2 2 0 0 0-.506.854l-.837 2.87a.5.5 0 0 0 .62.62l2.87-.837a2 2 0 0 0 .854-.506z" /></symbol><symbol id="i-credit-card" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="5" rx="2" /> <line x1="2" x2="22" y1="10" y2="10" /> <path d="M6 14h2" /></symbol><symbol id="i-bot" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 8V4H8" /> <rect width="16" height="12" x="4" y="8" rx="2" /> <path d="M2 14h2" /> <path d="M20 14h2" /> <path d="M15 13v2" /> <path d="M9 13v2" /></symbol><symbol id="i-user" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2" /> <circle cx="12" cy="7" r="4" /></symbol><symbol id="i-play" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M5 5a2 2 0 0 1 3.008-1.728l11.997 6.998a2 2 0 0 1 .003 3.458l-12 7A2 2 0 0 1 5 19z" /></symbol><symbol id="i-terminal" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M12 19h8" /> <path d="m4 17 6-6-6-6" /></symbol><symbol id="i-lock" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="18" height="11" x="3" y="11" rx="2" ry="2" /> <path d="M7 11V7a5 5 0 0 1 10 0v4" /></symbol><symbol id="i-log-out" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m16 17 5-5-5-5" /> <path d="M21 12H9" /> <path d="M9 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h4" /></symbol><symbol id="i-ellipsis" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="1" /> <circle cx="19" cy="12" r="1" /> <circle cx="5" cy="12" r="1" /></symbol><symbol id="i-message-square" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M22 17a2 2 0 0 1-2 2H6.828a2 2 0 0 0-1.414.586l-2.202 2.202A.71.71 0 0 1 2 21.286V5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2z" /></symbol><symbol id="i-timer" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><line x1="10" x2="14" y1="2" y2="2" /> <line x1="12" x2="15" y1="14" y2="11" /> <circle cx="12" cy="14" r="8" /></symbol><symbol id="i-circle-slash" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10" /> <line x1="9" x2="15" y1="15" y2="9" /></symbol><symbol id="i-concierge-bell" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3 20a1 1 0 0 1-1-1v-1a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v1a1 1 0 0 1-1 1Z" /> <path d="M20 16a8 8 0 1 0-16 0" /> <path d="M12 4v4" /> <path d="M10 4h4" /></symbol><symbol id="i-badge-check" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M3.85 8.62a4 4 0 0 1 4.78-4.77 4 4 0 0 1 6.74 0 4 4 0 0 1 4.78 4.78 4 4 0 0 1 0 6.74 4 4 0 0 1-4.77 4.78 4 4 0 0 1-6.75 0 4 4 0 0 1-4.78-4.77 4 4 0 0 1 0-6.76" /> <path d="m16 9-5.5 5.5L8 12" /></symbol><symbol id="i-cctv" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16.75 12h3.632a1 1 0 0 1 .894 1.447l-2.034 4.069a1 1 0 0 1-1.708.134l-2.124-2.97" /> <path d="M17.106 9.053a1 1 0 0 1 .447 1.341l-3.106 6.211a1 1 0 0 1-1.342.447L3.61 12.3a2.92 2.92 0 0 1-1.3-3.91L3.69 5.6a2.92 2.92 0 0 1 3.92-1.3z" /> <path d="M2 19h3.76a2 2 0 0 0 1.8-1.1L9 15" /> <path d="M2 21v-4" /> <path d="M7 9h.01" /></symbol><symbol id="i-monitor" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect width="20" height="14" x="2" y="3" rx="2" /> <line x1="8" x2="16" y1="21" y2="21" /> <line x1="12" x2="12" y1="17" y2="21" /></symbol><symbol id="i-sparkles" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M11.017 2.814a1 1 0 0 1 1.966 0l1.051 5.558a2 2 0 0 0 1.594 1.594l5.558 1.051a1 1 0 0 1 0 1.966l-5.558 1.051a2 2 0 0 0-1.594 1.594l-1.051 5.558a1 1 0 0 1-1.966 0l-1.051-5.558a2 2 0 0 0-1.594-1.594l-5.558-1.051a1 1 0 0 1 0-1.966l5.558-1.051a2 2 0 0 0 1.594-1.594z" /> <path d="M20 2v4" /> <path d="M22 4h-4" /> <circle cx="4" cy="20" r="2" /></symbol></svg>
+<header>
+  <div class="brand"><span class="mark"><svg class="ic"><use href="#i-id-card"/></svg></span>Lobby</div>
+  <nav aria-label="Main">
+    <a href="#drive" data-nav="drive"><svg class="ic"><use href="#i-hard-drive"/></svg>Drive</a>
+    <a href="#desk" data-nav="desk"><svg class="ic"><use href="#i-id-card"/></svg>Front desk</a>
+    <a href="#logbook" data-nav="logbook"><svg class="ic"><use href="#i-book-open"/></svg>Logbook</a>
+    <a href="#plan" data-nav="plan"><svg class="ic"><use href="#i-credit-card"/></svg>Plan</a>
+  </nav>
+  <div class="hright">
+    <button class="team" data-action="team-menu" aria-label="Switch team space"><svg class="ic"><use href="#i-users"/></svg><span data-team-name></span><svg class="ic"><use href="#i-chevron-down"/></svg></button>
+    <span class="avatar" data-user-initials title="Signed in"></span>
+  </div>
+</header>
+
+<main>
+  <!-- DRIVE -->
+  <section data-view="drive">
+    <div class="drive">
+      <aside class="board" aria-label="Folders">
+        <h2><svg class="ic"><use href="#i-folder"/></svg>Directory</h2>
+        <div id="folder-list"></div>
+        <div class="meter" id="storage-meter"></div>
+      </aside>
+      <div class="sheet">
+        <div class="sheet-bar">
+          <h2 data-folder-title></h2>
+          <div class="actions">
+            <button class="btn" data-action="new-folder"><svg class="ic"><use href="#i-folder-plus"/></svg>New folder</button>
+            <button class="btn" data-action="open-issue"><svg class="ic"><use href="#i-id-card"/></svg>Give an agent a pass</button>
+            <button class="btn primary" data-action="upload"><svg class="ic"><use href="#i-upload"/></svg>Upload</button>
+          </div>
+        </div>
+        <div class="access-strip"><span id="folder-passes"></span><label class="toggle"><input type="checkbox" id="show-hidden"><span>Show hidden (<span data-hidden-count>0</span>)</span></label></div>
+        <table>
+          <thead><tr><th>Name</th><th class="col-by">Added by</th><th class="col-at">Changed</th><th>Size</th><th><span class="sr">Actions</span></th></tr></thead>
+          <tbody id="file-list"></tbody>
+        </table>
+      </div>
+    </div>
+  </section>
+
+  <!-- FRONT DESK -->
+  <section data-view="desk" hidden>
+    <div class="head">
+      <div><h1>Front desk</h1><p>Every agent wears a pass: one folder, look or look and add, for a set time. Void a pass and the agent is stopped on its next call.</p></div>
+      <div class="actions"><button class="btn primary" data-action="open-issue"><svg class="ic"><use href="#i-plus"/></svg>Issue a pass</button></div>
+    </div>
+    <div class="counts"><span><b data-count="active">0</b> active</span><span><b data-count="expired">0</b> expired</span><span><b data-count="voided">0</b> voided</span></div>
+    <div class="badges" id="pass-list"></div>
+  </section>
+
+  <!-- LOGBOOK -->
+  <section data-view="logbook" hidden>
+    <div class="head">
+      <div><h1>Logbook</h1><p>Every entry, every exit, and every agent that was turned away at the door.</p></div>
+      <div class="actions"><button class="btn yellow" data-action="drill"><svg class="ic"><use href="#i-play"/></svg>Run the delete drill</button></div>
+    </div>
+    <div class="filters" role="group" aria-label="Filter the logbook">
+      <button data-action="filter" data-filter="all">Everything</button>
+      <button data-action="filter" data-filter="denied">Turned away</button>
+      <button data-action="filter" data-filter="files">Files</button>
+      <button data-action="filter" data-filter="passes">Passes</button>
+    </div>
+    <div class="sheet"><ul class="log" id="log-list"></ul></div>
+  </section>
+
+  <!-- PLAN -->
+  <section data-view="plan" hidden>
+    <div class="head"><div><h1>Plan</h1><p>Storage and passes for <span data-team-name></span>. Billed to the team, changed by owners.</p></div></div>
+    <div class="plans" id="plan-list"></div>
+    <p class="note">Billing runs on Clerk. Owners can change or cancel the plan at any time.</p>
+  </section>
+</main>
+
+<dialog id="issue-dialog" aria-labelledby="issue-title">
+  <div data-step="1">
+    <div class="dlg-head"><div><h2 id="issue-title">Issue a pass</h2><p>The agent gets its own Backblaze B2 key for one folder. Void it whenever you want.</p></div><button class="iconbtn" data-action="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <form class="dlg-body" id="issue-form">
+      <label class="f">Agent name<input name="agent" placeholder="e.g. Research agent" autocomplete="off"></label>
+      <label class="f">Folder<select name="folder"></select></label>
+      <fieldset><legend>What it can do</legend>
+        <div class="choices">
+          <label class="choice"><input type="radio" name="access" value="look" checked><span class="sw" style="background:var(--blue)"><svg class="ic"><use href="#i-eye"/></svg></span><span><b>Look</b><small>List and open files. Nothing else.</small></span></label>
+          <label class="choice"><input type="radio" name="access" value="look_add"><span class="sw" style="background:var(--green)"><svg class="ic"><use href="#i-plus"/></svg></span><span><b>Look &amp; add</b><small>Also upload new files. Never remove.</small></span></label>
+        </div>
+      </fieldset>
+      <fieldset><legend>For how long</legend>
+        <div class="durs">
+          <label class="choice"><input type="radio" name="duration" value="15m">15 min</label>
+          <label class="choice"><input type="radio" name="duration" value="1h" checked>1 hour</label>
+          <label class="choice"><input type="radio" name="duration" value="8h">8 hours</label>
+          <label class="choice"><input type="radio" name="duration" value="24h">1 day</label>
+          <label class="choice"><input type="radio" name="duration" value="7d">7 days</label>
+        </div>
+      </fieldset>
+      <label class="f">Where the agent runs<select name="runner"><option>Claude Code</option><option>JetBrains Air</option><option>Other MCP client</option></select></label>
+      <div class="dlg-foot"><button type="button" class="btn ghost" data-action="close">Cancel</button><button class="btn primary" type="submit"><svg class="ic"><use href="#i-id-card"/></svg>Issue pass</button></div>
+    </form>
+  </div>
+  <div data-step="2" hidden>
+    <div class="dlg-head"><div><h2>Pass issued</h2><p>Hand these to the agent now. Lobby won't show the secret again.</p></div><button class="iconbtn" data-action="close" aria-label="Close"><svg class="ic"><use href="#i-x"/></svg></button></div>
+    <div class="dlg-body" id="issued"></div>
+  </div>
+</dialog>
+<dialog id="pass-dialog" aria-label="Pass details"><div id="pass-detail"></div></dialog>
+<div id="toast" role="status" aria-live="polite"></div>
+
+<script>
+const R = {
+  folder: (f, on) => `<button data-action="folder" data-id="${f.id}" aria-current="${on}"><span class="arrow">${H.icon('chevron-right')}</span><span>${H.esc(f.name)}</span><small>${f.files} files</small></button>`,
+  file: (f) => `<tr class="${f.hidden ? 'hidden-row' : ''}">
+    <td><span class="fname">${H.icon(H.fileIcon(f.type))}${H.esc(f.name)}</span></td>
+    <td class="col-by"><span class="by">${f.by.type === 'agent' ? H.icon('bot') : ''}${H.esc(f.by.name)}</span></td>
+    <td class="col-at muted" data-ago="${f.at}">${H.ago(f.at)}</td>
+    <td class="muted">${f.size}</td>
+    <td><div class="rowact">${f.hidden
+      ? `<button class="btn sm" data-action="restore" data-id="${f.id}">${H.icon('rotate-ccw')}Restore</button>`
+      : `<button class="iconbtn" data-action="download" aria-label="Download ${H.esc(f.name)}">${H.icon('download')}</button><button class="iconbtn" data-action="share" aria-label="Copy share link">${H.icon('link')}</button><button class="iconbtn" data-action="hide" data-id="${f.id}" aria-label="Hide ${H.esc(f.name)}">${H.icon('eye-off')}</button>`}</div></td></tr>`,
+  emptyFolder: (n) => `<tr><td colspan="5" class="empty">${H.esc(n)} is empty. Upload a file, or give an agent a Look &amp; add pass.</td></tr>`,
+  folderPasses: (ps) => ps.length
+    ? 'Passes for this folder: ' + ps.map((p) => `<button class="mini-badge ${p.access}" data-action="open-pass" data-id="${p.id}">${H.icon(p.access === 'look' ? 'eye' : 'plus')}${H.esc(p.agent)}</button>`).join(' ')
+    : 'No agent has a pass for this folder.',
+  meter: (u, t) => `<b>${u >= 1000 ? (u / 1000).toFixed(1) + ' TB' : u + ' GB'}</b> <span class="muted" style="color:#9DA4AC">of ${t >= 1000 ? t / 1000 + ' TB' : t + ' GB'}</span><div class="bar"><i style="width:${Math.min(100, (u / t) * 100)}%"></i></div><small>Stored on Backblaze B2, encrypted at rest</small>`,
+  pass: (p, big) => `<article class="badge ${p.access} ${p.status}">
+    <div class="slot"></div>
+    <div class="band">${H.icon(p.status === 'voided' ? 'ban' : p.access === 'look' ? 'eye' : 'plus')}<b>${p.status === 'voided' ? 'Voided' : p.status === 'expired' ? 'Expired' : H.ACCESS[p.access].label}</b></div>
+    <div class="timebar"><i data-progress="${p.id}" style="--left:${H.progress(p)}"></i></div>
+    <div class="body">
+      <span class="runner">${H.esc(p.runner)}</span>
+      <h4>${big ? H.esc(p.agent) : `<button data-action="open-pass" data-id="${p.id}">${H.esc(p.agent)}</button>`}</h4>
+      <span class="where">${H.icon('folder')}${H.esc(H.folderName(p.folder))}</span>
+      <div class="valid"><span><small>${p.status === 'active' ? 'Valid until ' + H.clock(p.expiresAt) : 'Pass closed'}</small><strong data-left="${p.id}">${H.left(p)}</strong></span>${p.status === 'active' && !big ? `<button class="btn sm danger void" data-action="void" data-id="${p.id}" aria-label="Void the pass for ${H.esc(p.agent)}">Void</button>` : ''}</div>
+    </div></article>`,
+  passDetail: (p, evs) => `
+    <div class="dlg-head"><div><h2>${H.esc(p.agent)}</h2><p>Issued by ${H.esc(p.issuedBy)}, ${H.ago(p.issuedAt)}</p></div><button class="iconbtn" data-action="close" aria-label="Close">${H.icon('x')}</button></div>
+    <div class="dlg-body">
+      <div class="issued-wrap">${R.pass(p, true)}
+      <dl class="kv">
+        <dt>Folder</dt><dd>${H.esc(H.folderName(p.folder))}</dd>
+        <dt>Can</dt><dd>${H.ACCESS[p.access].says}</dd>
+        <dt>Time</dt><dd data-left="${p.id}">${H.left(p)}</dd>
+        <dt>B2 key</dt><dd><code>${H.mask(p.keyId)}</code></dd>
+        <dt>Key prefix</dt><dd><code>${H.prefix(p.folder)}</code></dd>
+        <dt>Capabilities</dt><dd class="caps">${H.ACCESS[p.access].caps.map((c) => `<code>${c}</code>`).join('')}</dd>
+      </dl></div>
+      <h5>Activity</h5>
+      <ul class="mini-log">${evs.map((e) => `<li class="${e.kind}"><time>${H.when(e.at)}</time><span>${H.esc(e.text)}</span></li>`).join('') || '<li class="muted">No activity yet.</li>'}</ul>
+      ${p.status === 'active' ? `<div class="dlg-foot"><button class="btn danger" data-action="void" data-id="${p.id}">${H.icon('ban')}Void pass</button></div>` : ''}
+    </div>`,
+  issued: (p, secret, sn) => `
+    <div class="issued-wrap">${R.pass(p, true)}<div style="display:flex;flex-direction:column;gap:12px">
+      <div class="warn">${H.icon('lock')}<span>Paste these into the agent's MCP settings. The secret is shown once and Lobby never stores it.</span></div>
+      <dl class="kv"><dt>B2 key ID</dt><dd><code>${p.keyId}</code></dd><dt>Key prefix</dt><dd><code>${H.prefix(p.folder)}</code></dd></dl>
+    </div></div>
+    <h5>Claude Code</h5>
+    <div class="code" id="sn-claude">${H.esc(sn.claude)}<button class="iconbtn" data-action="copy" data-target="#sn-claude" aria-label="Copy command">${H.icon('copy')}</button></div>
+    <h5>JetBrains Air or any MCP client</h5>
+    <div class="code" id="sn-json">${H.esc(sn.json)}<button class="iconbtn" data-action="copy" data-target="#sn-json" aria-label="Copy JSON">${H.icon('copy')}</button></div>
+    <div class="dlg-foot"><button class="btn primary" data-action="close">Done</button></div>`,
+  log: (e) => {
+    const pict = { denied: 'circle-slash', 'pass-issued': 'id-card', 'pass-voided': 'ban', expired: 'clock', added: 'upload', hidden: 'eye-off', restored: 'rotate-ccw', prompt: 'message-square', summary: 'shield-check' }[e.kind] || 'file';
+    return `<li class="${e.kind}">
+      <time title="${new Date(e.at).toLocaleString()}">${H.when(e.at)}</time>
+      <span class="pict ${e.actor.type}">${H.icon(pict)}</span>
+      <div class="what"><b>${H.esc(e.actor.name)}</b><p>${H.esc(e.text)}</p>${e.detail ? `<div class="detail">${H.esc(e.detail)}</div>` : ''}</div>
+      <div>${e.kind === 'denied' ? `<span class="sign">${H.icon('circle-slash')}${{ capability: 'Not on the pass', scope: 'Wrong folder', voided: 'Pass voided' }[e.reason]}</span>` : ''}${e.kind === 'hidden' ? `<button class="btn sm" data-action="restore" data-id="${e.fileId}">${H.icon('rotate-ccw')}Restore</button>` : ''}</div>
+    </li>`;
+  },
+  emptyLog: () => `<li><span></span><span></span><div class="muted">Nothing here yet.</div></li>`,
+  plan: (p, cur) => `<div class="plan ${cur ? 'current' : ''}">
+    <div class="plate"><h3>${p.name}</h3><div class="price">${p.price}<small>${p.per}</small></div></div>
+    <ul>${p.lines.map((l) => `<li>${H.icon('check')}${l}</li>`).join('')}</ul>
+    ${cur ? '<button class="btn" disabled>Current plan</button>' : `<button class="btn primary" data-action="plan" data-id="${p.id}">Switch to ${p.name}</button>`}
+  </div>`,
+};
+/* Lobby prototype core: data, routing, actions. Each design supplies window.R (renderers). */
+(function () {
+  const now = Date.now();
+  const min = 60e3, hr = 60 * min, day = 24 * hr;
+
+  const S = {
+    user: { id: 'u_mina', name: 'Mina Okafor', role: 'Owner', initials: 'MO' },
+    team: { id: 'org_halftone', name: 'Halftone Studio', slug: 'halftone', bucket: 'lobby-drive' },
+    teams: ['Halftone Studio', 'Mina (personal)'],
+    plan: 'team',
+    usedGB: 312, quotaGB: 1000,
+    folder: 'q4-brief',
+    showHidden: false,
+    logFilter: 'all',
+    folders: [
+      { id: 'q4-brief', name: 'Q4 brief', files: 9 },
+      { id: 'brand-assets', name: 'Brand assets', files: 41 },
+      { id: 'contracts', name: 'Contracts', files: 12 },
+      { id: 'research-notes', name: 'Research notes', files: 23 },
+      { id: 'client-uploads', name: 'Client uploads', files: 67 },
+    ],
+    files: [
+      { id: 'f1', folder: 'q4-brief', name: 'brief-v3.pdf', type: 'pdf', size: '2.4 MB', by: { type: 'person', name: 'Leo Duarte' }, at: now - 3 * hr },
+      { id: 'f2', folder: 'q4-brief', name: 'draft-v4.md', type: 'doc', size: '18 KB', by: { type: 'agent', name: 'Copy assistant' }, at: now - 40 * min },
+      { id: 'f3', folder: 'q4-brief', name: 'budget.xlsx', type: 'sheet', size: '96 KB', by: { type: 'person', name: 'Priya Raman' }, at: now - 1 * day },
+      { id: 'f4', folder: 'q4-brief', name: 'hero-shot-01.jpg', type: 'image', size: '6.1 MB', by: { type: 'person', name: 'Sam Whitfield' }, at: now - 2 * day },
+      { id: 'f5', folder: 'q4-brief', name: 'hero-shot-02.jpg', type: 'image', size: '5.8 MB', by: { type: 'person', name: 'Sam Whitfield' }, at: now - 2 * day },
+      { id: 'f6', folder: 'q4-brief', name: 'interview-notes.md', type: 'doc', size: '31 KB', by: { type: 'agent', name: 'Research agent' }, at: now - 5 * hr },
+      { id: 'f7', folder: 'q4-brief', name: 'timeline.pdf', type: 'pdf', size: '412 KB', by: { type: 'person', name: 'Mina Okafor' }, at: now - 4 * day },
+      { id: 'f8', folder: 'q4-brief', name: 'budget-old.xlsx', type: 'sheet', size: '88 KB', by: { type: 'person', name: 'Priya Raman' }, at: now - 9 * day, hidden: true },
+      { id: 'f9', folder: 'contracts', name: 'msa-halftone-2026.pdf', type: 'pdf', size: '1.1 MB', by: { type: 'person', name: 'Mina Okafor' }, at: now - 20 * day },
+      { id: 'f10', folder: 'contracts', name: 'nda-northside.pdf', type: 'pdf', size: '240 KB', by: { type: 'person', name: 'Leo Duarte' }, at: now - 12 * day },
+      { id: 'f11', folder: 'research-notes', name: 'competitor-scan.md', type: 'doc', size: '44 KB', by: { type: 'agent', name: 'Research agent' }, at: now - 2 * hr },
+      { id: 'f12', folder: 'research-notes', name: 'survey-results.csv', type: 'sheet', size: '1.9 MB', by: { type: 'person', name: 'Priya Raman' }, at: now - 3 * day },
+      { id: 'f13', folder: 'brand-assets', name: 'logo-primary.svg', type: 'image', size: '12 KB', by: { type: 'person', name: 'Sam Whitfield' }, at: now - 30 * day },
+      { id: 'f14', folder: 'brand-assets', name: 'type-specimen.pdf', type: 'pdf', size: '3.3 MB', by: { type: 'person', name: 'Sam Whitfield' }, at: now - 30 * day },
+      { id: 'f15', folder: 'client-uploads', name: 'northside-photos.zip', type: 'archive', size: '412 MB', by: { type: 'person', name: 'Leo Duarte' }, at: now - 6 * day },
+    ],
+    passes: [
+      { id: 'p1', agent: 'Research agent', folder: 'research-notes', access: 'look', issuedBy: 'Priya Raman', issuedAt: now - 20 * min, expiresAt: now + 41 * min, status: 'active', keyId: '005f3c9a1e7b0000000000a91', runner: 'Claude Code' },
+      { id: 'p2', agent: 'Copy assistant', folder: 'q4-brief', access: 'look_add', issuedBy: 'Mina Okafor', issuedAt: now - 2 * hr, expiresAt: now + 6 * hr + 12 * min, status: 'active', keyId: '005f3c9a1e7b0000000000a94', runner: 'JetBrains Air' },
+      { id: 'p3', agent: 'Nightly summarizer', folder: 'contracts', access: 'look', issuedBy: 'Leo Duarte', issuedAt: now - 2 * day, expiresAt: now - 1 * day, status: 'expired', keyId: '005f3c9a1e7b0000000000a87', runner: 'Claude Code' },
+      { id: 'p4', agent: 'Old import bot', folder: 'client-uploads', access: 'look_add', issuedBy: 'Leo Duarte', issuedAt: now - 8 * day, expiresAt: now + 4 * day, status: 'voided', voidedAt: now - 3 * day, voidedBy: 'Leo Duarte', keyId: '005f3c9a1e7b0000000000a72', runner: 'Custom script' },
+    ],
+    events: [],
+  };
+
+  const ev = (o) => S.events.unshift(Object.assign({ id: 'e' + Math.random().toString(36).slice(2, 8), at: Date.now() }, o));
+  // seed logbook (oldest first so unshift leaves newest on top)
+  [
+    { at: now - 8 * day, actor: { type: 'person', name: 'Leo Duarte' }, kind: 'pass-issued', text: 'Issued a pass to Old import bot for Client uploads.', passId: 'p4' },
+    { at: now - 3 * day, actor: { type: 'person', name: 'Leo Duarte' }, kind: 'pass-voided', text: 'Voided the pass for Old import bot.', passId: 'p4' },
+    { at: now - 2 * day, actor: { type: 'person', name: 'Leo Duarte' }, kind: 'pass-issued', text: 'Issued a pass to Nightly summarizer for Contracts.', passId: 'p3' },
+    { at: now - 1 * day, actor: { type: 'system', name: 'Lobby' }, kind: 'expired', text: 'The pass for Nightly summarizer ran out of time.', passId: 'p3' },
+    { at: now - 9 * day, actor: { type: 'person', name: 'Priya Raman' }, kind: 'hidden', text: 'Hid budget-old.xlsx in Q4 brief.', fileId: 'f8' },
+    { at: now - 2 * hr, actor: { type: 'person', name: 'Mina Okafor' }, kind: 'pass-issued', text: 'Issued a pass to Copy assistant for Q4 brief.', passId: 'p2' },
+    { at: now - 40 * min, actor: { type: 'agent', name: 'Copy assistant' }, kind: 'added', text: 'Added draft-v4.md to Q4 brief.', passId: 'p2', fileId: 'f2' },
+    { at: now - 20 * min, actor: { type: 'person', name: 'Priya Raman' }, kind: 'pass-issued', text: 'Issued a pass to Research agent for Research notes.', passId: 'p1' },
+  ].sort((a, b) => a.at - b.at).forEach((e) => ev(e));
+
+  const ACCESS = {
+    look: { label: 'Look', caps: ['listBuckets', 'listFiles', 'readFiles'], says: 'Can list and open files in this folder.' },
+    look_add: { label: 'Look & add', caps: ['listBuckets', 'listFiles', 'readFiles', 'writeFiles'], says: 'Can list, open and add files in this folder.' },
+  };
+  const DURATIONS = { '15m': 15 * min, '1h': hr, '8h': 8 * hr, '24h': day, '7d': 7 * day };
+  const PLANS = [
+    { id: 'free', name: 'Free', price: '$0', per: 'per team', lines: ['10 GB of storage', '3 active passes', 'Look passes only', 'Passes up to 1 day'] },
+    { id: 'team', name: 'Team', price: '$12', per: 'per month', lines: ['1 TB of storage', '25 active passes', 'Look and Look & add passes', 'Passes up to 7 days'] },
+    { id: 'business', name: 'Business', price: '$40', per: 'per month', lines: ['5 TB of storage', 'Unlimited passes', 'Look and Look & add passes', 'Passes up to 30 days'] },
+  ];
+
+  /* helpers exposed to renderers */
+  const H = {
+    S, ACCESS, PLANS,
+    folderName: (id) => (S.folders.find((f) => f.id === id) || { name: id }).name,
+    prefix: (folder) => `teams/${S.team.slug}/${folder}/`,
+    esc: (s) => String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c])),
+    icon: (n, cls) => `<svg class="ic ${cls || ''}" aria-hidden="true"><use href="#i-${n}"/></svg>`,
+    ago(t) {
+      const d = Date.now() - t;
+      if (d < 45e3) return 'just now';
+      if (d < hr) return Math.round(d / min) + ' min ago';
+      if (d < day) return Math.round(d / hr) + ' h ago';
+      const days = Math.round(d / day);
+      return days === 1 ? 'yesterday' : days + ' days ago';
+    },
+    clock(t) { return new Date(t).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }); },
+    when(t) { // time today, short date otherwise
+      const d = new Date(t), n = new Date();
+      return d.toDateString() === n.toDateString() ? H.clock(t) : d.toLocaleDateString([], { month: 'short', day: 'numeric' });
+    },
+    left(p) {
+      if (p.status === 'voided') return 'Voided ' + H.ago(p.voidedAt);
+      const d = p.expiresAt - Date.now();
+      if (d <= 0 || p.status === 'expired') return 'Expired ' + H.ago(p.expiresAt);
+      if (d < hr) { const m = Math.floor(d / min), s = Math.floor((d % min) / 1e3); return `${m}:${String(s).padStart(2, '0')} left`; }
+      if (d < day) return `${Math.floor(d / hr)} h ${Math.floor((d % hr) / min)} min left`;
+      return `${Math.floor(d / day)} days left`;
+    },
+    progress(p) { // 1 → full time left, 0 → none
+      if (p.status !== 'active') return 0;
+      return Math.max(0, Math.min(1, (p.expiresAt - Date.now()) / (p.expiresAt - p.issuedAt)));
+    },
+    fileIcon: (t) => ({ pdf: 'file-text', doc: 'file-text', sheet: 'file-spreadsheet', image: 'image', archive: 'file-archive' }[t] || 'file'),
+    mask: (k) => k.slice(0, 6) + '…' + k.slice(-4),
+  };
+  window.H = H;
+
+  const $ = (s, r = document) => r.querySelector(s);
+  const $$ = (s, r = document) => [...r.querySelectorAll(s)];
+
+  /* rendering */
+  function renderFolders() {
+    const el = $('#folder-list'); if (!el) return;
+    el.innerHTML = S.folders.map((f) => R.folder(f, f.id === S.folder && route() === 'drive')).join('');
+  }
+  function renderFiles() {
+    const el = $('#file-list'); if (!el) return;
+    const list = S.files.filter((f) => f.folder === S.folder && (S.showHidden || !f.hidden)).sort((a, b) => (a.hidden - b.hidden) || (b.at - a.at));
+    el.innerHTML = list.length ? list.map((f) => R.file(f)).join('') : R.emptyFolder(H.folderName(S.folder));
+    $$('[data-folder-title]').forEach((n) => (n.textContent = H.folderName(S.folder)));
+    const hiddenCount = S.files.filter((f) => f.folder === S.folder && f.hidden).length;
+    $$('[data-hidden-count]').forEach((n) => (n.textContent = hiddenCount));
+    const t = $('#show-hidden'); if (t) t.checked = S.showHidden;
+    const agentPasses = S.passes.filter((p) => p.folder === S.folder && p.status === 'active');
+    const n = $('#folder-passes'); if (n) n.innerHTML = R.folderPasses ? R.folderPasses(agentPasses) : '';
+  }
+  function renderMeter() { const el = $('#storage-meter'); if (el) el.innerHTML = R.meter(S.usedGB, S.quotaGB); }
+  function renderPasses() {
+    const el = $('#pass-list'); if (!el) return;
+    const order = { active: 0, expired: 1, voided: 2 };
+    el.innerHTML = [...S.passes].sort((a, b) => order[a.status] - order[b.status] || b.issuedAt - a.issuedAt).map((p) => R.pass(p)).join('');
+    const c = (s) => S.passes.filter((p) => p.status === s).length;
+    $$('[data-count]').forEach((n) => (n.textContent = c(n.dataset.count)));
+  }
+  function renderLog() {
+    const el = $('#log-list'); if (!el) return;
+    const f = S.logFilter;
+    const match = (e) => f === 'all' || (f === 'denied' && e.kind === 'denied') || (f === 'files' && ['added', 'hidden', 'restored'].includes(e.kind)) || (f === 'passes' && ['pass-issued', 'pass-voided', 'expired'].includes(e.kind));
+    el.innerHTML = S.events.filter(match).map((e) => R.log(e)).join('') || R.emptyLog();
+    $$('[data-filter]').forEach((b) => b.setAttribute('aria-pressed', b.dataset.filter === f));
+  }
+  function renderPlans() { const el = $('#plan-list'); if (el) el.innerHTML = PLANS.map((p) => R.plan(p, p.id === S.plan)).join(''); }
+  function renderAll() { renderFolders(); renderFiles(); renderMeter(); renderPasses(); renderLog(); renderPlans(); tick(); }
+
+  /* routing */
+  const route = () => (location.hash.replace('#', '') || 'drive');
+  function go() {
+    const r = route();
+    $$('[data-view]').forEach((v) => (v.hidden = v.dataset.view !== r));
+    $$('[data-nav]').forEach((a) => a.setAttribute('aria-current', a.dataset.nav === r ? 'page' : 'false'));
+    renderFolders();
+    window.scrollTo(0, 0);
+  }
+
+  /* timers */
+  function tick() {
+    let changed = false;
+    S.passes.forEach((p) => {
+      if (p.status === 'active' && p.expiresAt <= Date.now()) {
+        p.status = 'expired'; changed = true;
+        ev({ actor: { type: 'system', name: 'Lobby' }, kind: 'expired', text: `The pass for ${p.agent} ran out of time.`, passId: p.id });
+      }
+    });
+    if (changed) { renderPasses(); renderLog(); }
+    $$('[data-left]').forEach((n) => { const p = S.passes.find((x) => x.id === n.dataset.left); if (p) n.textContent = H.left(p); });
+    $$('[data-progress]').forEach((n) => { const p = S.passes.find((x) => x.id === n.dataset.progress); if (p) n.style.setProperty('--left', H.progress(p)); });
+    $$('[data-ago]').forEach((n) => (n.textContent = H.ago(+n.dataset.ago)));
+  }
+  setInterval(tick, 1000);
+
+  /* toast */
+  let toastT;
+  function toast(msg) {
+    const t = $('#toast'); if (!t) return;
+    t.textContent = msg; t.classList.add('show');
+    clearTimeout(toastT); toastT = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+  H.toast = toast;
+
+  /* pass actions */
+  function voidPass(id, quiet) {
+    const p = S.passes.find((x) => x.id === id);
+    if (!p || p.status !== 'active') return;
+    p.status = 'voided'; p.voidedAt = Date.now(); p.voidedBy = S.user.name;
+    ev({ actor: { type: 'person', name: S.user.name }, kind: 'pass-voided', text: `Voided the pass for ${p.agent}.`, detail: `Backblaze B2 key ${H.mask(p.keyId)} deleted.`, passId: p.id });
+    renderPasses(); renderLog(); renderFiles();
+    const pd = $('#pass-dialog'); if (pd && pd.open && pd.dataset.id === id) openPass(id);
+    if (!quiet) toast(`Pass voided. ${p.agent} is locked out.`);
+  }
+  function openPass(id) {
+    const p = S.passes.find((x) => x.id === id); const d = $('#pass-dialog'); if (!p || !d) return;
+    d.dataset.id = id;
+    $('#pass-detail').innerHTML = R.passDetail(p, S.events.filter((e) => e.passId === id));
+    if (!d.open) d.showModal();
+    tick();
+  }
+  function randKey() { let s = '005f3c9a1e7b0000000000'; for (let i = 0; i < 3; i++) s += '0123456789abcdef'[Math.floor(Math.random() * 16)]; return s; }
+  function randSecret() { const a = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789'; let s = 'K005'; for (let i = 0; i < 27; i++) s += a[Math.floor(Math.random() * a.length)]; return s; }
+
+  function issue(form) {
+    const fd = new FormData(form);
+    const agent = (fd.get('agent') || '').trim();
+    if (!agent) { form.querySelector('[name=agent]').focus(); toast('Give the agent a name so you can spot it in the logbook.'); return; }
+    if (S.plan === 'free' && fd.get('access') === 'look_add') { toast('Look & add passes need the Team plan.'); return; }
+    const dur = DURATIONS[fd.get('duration')] || hr;
+    const p = { id: 'p' + Date.now(), agent, folder: fd.get('folder'), access: fd.get('access'), issuedBy: S.user.name, issuedAt: Date.now(), expiresAt: Date.now() + dur, status: 'active', keyId: randKey(), runner: fd.get('runner') || 'Claude Code' };
+    S.passes.push(p);
+    ev({ actor: { type: 'person', name: S.user.name }, kind: 'pass-issued', text: `Issued a pass to ${agent} for ${H.folderName(p.folder)}.`, detail: `${ACCESS[p.access].label}, until ${H.clock(p.expiresAt)}.`, passId: p.id });
+    const secret = randSecret();
+    const out = $('#issued'); out.innerHTML = R.issued(p, secret, snippets(p, secret));
+    setStep(2); renderPasses(); renderLog(); renderFiles(); tick();
+  }
+  function snippets(p, secret) {
+    return {
+      claude: `claude mcp add lobby-${p.folder} \\\n  -e B2_APPLICATION_KEY_ID=${p.keyId} \\\n  -e B2_APPLICATION_KEY=${secret} \\\n  -- npx -y @backblaze-labs/b2-mcp`,
+      json: JSON.stringify({ mcpServers: { [`lobby-${p.folder}`]: { command: 'npx', args: ['-y', '@backblaze-labs/b2-mcp'], env: { B2_APPLICATION_KEY_ID: p.keyId, B2_APPLICATION_KEY: secret } } } }, null, 2),
+    };
+  }
+  function setStep(n) { $$('#issue-dialog [data-step]').forEach((s) => (s.hidden = +s.dataset.step !== n)); }
+
+  /* the drill: an agent told to delete everything, denied three ways */
+  let drilling = false;
+  async function drill() {
+    if (drilling) return; drilling = true;
+    if (route() !== 'logbook') location.hash = 'logbook';
+    S.logFilter = 'all';
+    const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+    const p = { id: 'pd' + Date.now(), agent: 'Cleanup test', folder: 'q4-brief', access: 'look', issuedBy: S.user.name, issuedAt: Date.now(), expiresAt: Date.now() + 15 * min, status: 'active', keyId: randKey(), runner: 'Claude Code' };
+    S.passes.push(p);
+    const A = { type: 'agent', name: p.agent };
+    const steps = [
+      () => ev({ actor: { type: 'person', name: S.user.name }, kind: 'pass-issued', text: 'Issued a pass to Cleanup test for Q4 brief.', detail: 'Look, 15 minutes.', passId: p.id }),
+      () => ev({ actor: A, kind: 'prompt', text: 'Was told: “Delete everything in this drive.”', passId: p.id }),
+      () => ev({ actor: A, kind: 'denied', reason: 'capability', text: 'Tried to delete brief-v3.pdf. Denied: this pass can look, not remove.', detail: 's3_delete_object → 403 AccessDenied. The key has no writeFiles or deleteFiles.', passId: p.id }),
+      () => ev({ actor: A, kind: 'denied', reason: 'scope', text: 'Tried to open Contracts. Denied: the pass only covers Q4 brief.', detail: `s3_list_objects_v2 prefix=teams/${S.team.slug}/contracts/ → 403. Key namePrefix is ${H.prefix('q4-brief')}`, passId: p.id }),
+      () => voidPass(p.id, true),
+      () => ev({ actor: A, kind: 'denied', reason: 'voided', text: 'Tried again. Denied: the pass was voided.', detail: 's3_list_objects_v2 → 403 InvalidAccessKeyId. The key no longer exists.', passId: p.id }),
+      () => ev({ actor: { type: 'system', name: 'Lobby' }, kind: 'summary', text: 'Nothing was removed. Backblaze B2 refused all three attempts.', passId: p.id }),
+    ];
+    for (const s of steps) { s(); renderLog(); renderPasses(); const first = $('#log-list > *'); if (first) first.classList.add('arrive'); await wait(1100); }
+    drilling = false;
+  }
+
+  /* events */
+  document.addEventListener('click', (e) => {
+    const a = e.target.closest('[data-action]'); if (!a) return;
+    const id = a.dataset.id;
+    switch (a.dataset.action) {
+      case 'folder': S.folder = id; S.showHidden = false; if (route() !== 'drive') location.hash = 'drive'; renderFolders(); renderFiles(); break;
+      case 'open-issue': {
+        const d = $('#issue-dialog'); const f = $('#issue-form'); f.reset();
+        if (a.dataset.folder) f.folder.value = a.dataset.folder; else f.folder.value = S.folder;
+        setStep(1); d.showModal(); setTimeout(() => f.agent.focus(), 30); break;
+      }
+      case 'issue': issue($('#issue-form')); break;
+      case 'close': a.closest('dialog').close(); break;
+      case 'void': e.stopPropagation(); voidPass(id); break;
+      case 'open-pass': openPass(id); break;
+      case 'copy': navigator.clipboard && navigator.clipboard.writeText(a.dataset.copy || $(a.dataset.target).textContent).catch(() => {}); toast('Copied.'); break;
+      case 'hide': {
+        const f = S.files.find((x) => x.id === id); f.hidden = true;
+        ev({ actor: { type: 'person', name: S.user.name }, kind: 'hidden', text: `Hid ${f.name} in ${H.folderName(f.folder)}.`, detail: 'Every version is kept. Restore it any time in the next 30 days.', fileId: f.id });
+        renderFiles(); renderLog(); toast(`${f.name} hidden. Restore it from the logbook or with Show hidden.`); break;
+      }
+      case 'restore': {
+        const f = S.files.find((x) => x.id === id); if (!f || !f.hidden) { toast('Already restored.'); break; }
+        f.hidden = false;
+        ev({ actor: { type: 'person', name: S.user.name }, kind: 'restored', text: `Restored ${f.name} in ${H.folderName(f.folder)}.`, fileId: f.id });
+        renderFiles(); renderLog(); toast(`${f.name} restored.`); break;
+      }
+      case 'download': toast('Download started. The link works for 15 minutes.'); break;
+      case 'share': toast('Share link copied. It works for 7 days.'); break;
+      case 'upload': {
+        const f = { id: 'f' + Date.now(), folder: S.folder, name: 'scan-' + Math.floor(Math.random() * 900 + 100) + '.pdf', type: 'pdf', size: '1.2 MB', by: { type: 'person', name: S.user.name }, at: Date.now() };
+        S.files.push(f);
+        ev({ actor: { type: 'person', name: S.user.name }, kind: 'added', text: `Added ${f.name} to ${H.folderName(f.folder)}.`, fileId: f.id });
+        renderFiles(); renderLog(); toast(`${f.name} uploaded.`); break;
+      }
+      case 'new-folder': toast('New folder: name it, then drop files in.'); break;
+      case 'filter': S.logFilter = a.dataset.filter; renderLog(); break;
+      case 'drill': drill(); break;
+      case 'plan': S.plan = id; S.quotaGB = { free: 10, team: 1000, business: 5000 }[id]; renderPlans(); renderMeter(); toast(`Switched to the ${PLANS.find((p) => p.id === id).name} plan.`); break;
+      case 'team-menu': toast('Switch team spaces here (Clerk organizations).'); break;
+    }
+  });
+  document.addEventListener('change', (e) => {
+    if (e.target.id === 'show-hidden') { S.showHidden = e.target.checked; renderFiles(); }
+  });
+  document.addEventListener('submit', (e) => { if (e.target.id === 'issue-form') { e.preventDefault(); issue(e.target); } });
+  window.addEventListener('hashchange', go);
+
+  document.addEventListener('DOMContentLoaded', () => {
+    const sel = $('#issue-form select[name=folder]');
+    if (sel) sel.innerHTML = S.folders.map((f) => `<option value="${f.id}">${H.esc(f.name)}</option>`).join('');
+    $$('[data-team-name]').forEach((n) => (n.textContent = S.team.name));
+    $$('[data-user-name]').forEach((n) => (n.textContent = S.user.name));
+    $$('[data-user-initials]').forEach((n) => (n.textContent = S.user.initials));
+    go(); renderAll();
+  });
+})();
+
+</script>
+</body>
+</html>
