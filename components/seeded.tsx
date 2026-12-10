@@ -1,10 +1,10 @@
 import { Suspense, type ReactNode } from "react";
 import { connection } from "next/server";
-import { SeedProvider } from "@/lib/fake/seed-provider";
+import { NowProvider } from "@/lib/store";
 
 /**
- * Renders a screen with the fake data on the server, seeded with the time of
- * this request, so a fresh load shows the content without waiting for hydration.
+ * Renders with the time of this request on the server, so a fresh load shows
+ * the content without waiting for hydration. For the landing page's demo pass.
  */
 export function Seeded({ children, fallback }: { children: ReactNode; fallback?: ReactNode }) {
   return (
@@ -18,5 +18,5 @@ async function WithRequestTime({ children }: { children: ReactNode }) {
   await connection();
   // eslint-disable-next-line react-hooks/purity -- read once per request, after connection()
   const now = Date.now();
-  return <SeedProvider now={now}>{children}</SeedProvider>;
+  return <NowProvider now={now}>{children}</NowProvider>;
 }

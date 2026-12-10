@@ -2,9 +2,8 @@
 
 import { Ban, X } from "lucide-react";
 import { ACCESS, passPrefix } from "@/lib/pass-rules";
-import { TEAM, folderName } from "@/lib/fake/data";
-import { ago, left, mask, when } from "@/lib/fake/format";
-import { closePass, useLobby, voidPass } from "@/lib/fake/store";
+import { ago, left, mask, when } from "@/lib/format";
+import { closePass, useLobby, voidPass } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
 import { Modal } from "./modal";
 import { PassBadge } from "./pass-badge";
@@ -26,11 +25,11 @@ export function PassDialog() {
             <div className="issued-wrap">
               <PassBadge p={p} now={s.now} big />
               <dl className="kv">
-                <dt>Folder</dt><dd>{folderName(p.folder)}</dd>
+                <dt>Folder</dt><dd>{p.folderName}</dd>
                 <dt>Can</dt><dd>{ACCESS[p.access].says}</dd>
                 <dt>Time</dt><dd>{left(p, s.now)}</dd>
                 <dt>B2 key</dt><dd><code>{mask(p.keyId)}</code></dd>
-                <dt>Key prefix</dt><dd><code>{passPrefix(TEAM.slug, p.folder)}</code></dd>
+                <dt>Key prefix</dt><dd><code>{passPrefix(s.teamId, s.folders.find((f) => f.id === p.folder)?.slug ?? "")}</code></dd>
                 <dt>Capabilities</dt><dd className="caps">{ACCESS[p.access].caps.map((c) => <code key={c}>{c}</code>)}</dd>
               </dl>
             </div>

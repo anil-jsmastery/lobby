@@ -2,8 +2,9 @@
 
 import type { ReactNode } from "react";
 import { Check } from "lucide-react";
-import { PLANS, TEAM } from "@/lib/fake/data";
-import { switchPlan, useLobby } from "@/lib/fake/store";
+import { useOrganization } from "@clerk/nextjs";
+import { PLANS } from "@/lib/fake/data";
+import { switchPlan, useUi } from "@/lib/store";
 
 type Plan = (typeof PLANS)[number];
 
@@ -22,13 +23,14 @@ export function PlanCard({ plan, current = false, action }: { plan: Plan; curren
 }
 
 export function Plans() {
-  const current = useLobby()?.plan;
+  const current = useUi()?.plan;
+  const team = useOrganization().organization?.name ?? "your team";
   return (
     <>
       <div className="head">
         <div>
           <h1>Plan</h1>
-          <p>Storage and passes for {TEAM.name}. Billed to the team, changed by owners.</p>
+          <p>Storage and passes for {team}. Billed to the team, changed by owners.</p>
         </div>
       </div>
       <div className="plans">

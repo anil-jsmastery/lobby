@@ -1,11 +1,14 @@
 "use client";
 
-import { useLobby } from "@/lib/fake/store";
+import { useState } from "react";
+import { demoPass } from "@/lib/fake/data";
+import { useUi } from "@/lib/store";
 import { PassBadge } from "./pass-badge";
 
 /** The landing page's live pass: the Copy assistant's Look & add pass. */
 export function HeroBadge() {
-  const s = useLobby();
-  const p = s?.passes.find((x) => x.id === "p2");
-  return p && s ? <PassBadge p={p} now={s.now} big /> : null;
+  const ui = useUi();
+  // Built once per page load, so the time bar runs down from the request time.
+  const [p] = useState(() => (ui ? demoPass(ui.now) : null));
+  return p && ui ? <PassBadge p={p} now={ui.now} big /> : null;
 }

@@ -1,4 +1,4 @@
-import { DAY, HR, MIN, type Pass } from "./data";
+import { DAY, HR, MIN, type FileType, type Pass } from "@/lib/types";
 
 export function ago(t: number, now: number) {
   const d = now - t;
@@ -41,5 +41,26 @@ export function progress(p: Pass, now: number) {
 
 export const mask = (k: string) => k.slice(0, 6) + "…" + k.slice(-4);
 
-export const formatGB = (gb: number) => (gb >= 1000 ? (gb / 1000).toFixed(1) + " TB" : gb + " GB");
 export const formatQuota = (gb: number) => (gb >= 1000 ? gb / 1000 + " TB" : gb + " GB");
+
+/** 1.2 MB, 18 KB. Decimal units, as Backblaze bills them. */
+export function formatBytes(n: number) {
+  const units = ["B", "KB", "MB", "GB", "TB"];
+  let i = 0;
+  while (n >= 1000 && i < units.length - 1) {
+    n /= 1000;
+    i++;
+  }
+  return `${i && n < 10 ? n.toFixed(1) : Math.round(n)} ${units[i]}`;
+}
+
+const TYPES: Record<string, FileType> = {
+  pdf: "pdf",
+  doc: "doc", docx: "doc", md: "doc", txt: "doc", rtf: "doc",
+  xls: "sheet", xlsx: "sheet", csv: "sheet", numbers: "sheet",
+  jpg: "image", jpeg: "image", png: "image", gif: "image", webp: "image", svg: "image", heic: "image",
+  zip: "archive", tar: "archive", gz: "archive", "7z": "archive", rar: "archive",
+};
+
+/** The icon a file gets, from its extension. */
+export const fileType = (name: string): FileType => TYPES[name.split(".").pop()?.toLowerCase() ?? ""] ?? "doc";

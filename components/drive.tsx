@@ -5,11 +5,11 @@ import {
   Bot, ChevronRight, Download, Eye, EyeOff, File, FileArchive, FileSpreadsheet, FileText,
   Folder, FolderPlus, IdCard, Image as ImageIcon, Link as LinkIcon, Plus, RotateCcw, Upload,
 } from "lucide-react";
-import { FOLDERS, folderName, type DriveFile, type FileType } from "@/lib/fake/data";
-import { ago, formatGB, formatQuota } from "@/lib/fake/format";
+import type { DriveFile, FileType } from "@/lib/types";
+import { ago, formatBytes, formatQuota } from "@/lib/format";
 import {
-  hideFile, openIssue, openPass, restoreFile, selectFolder, setShowHidden, toast, uploadFile, useLobby,
-} from "@/lib/fake/store";
+  hideFile, openIssue, openNewFolder, openPass, restoreFile, selectFolder, setShowHidden, toast, uploadFile, useLobby,
+} from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
 
 const FILE_ICONS: Record<FileType, typeof File> = {
@@ -26,24 +26,25 @@ export function Drive() {
     .sort((a, b) => Number(!!a.hidden) - Number(!!b.hidden) || b.at - a.at);
   const hiddenCount = s.files.filter((f) => f.folder === s.folder && f.hidden).length;
   const passes = s.passes.filter((p) => p.folder === s.folder && p.status === "active");
-  const name = folderName(s.folder);
+  const name = s.folders.find((f) => f.id === s.folder)?.name ?? "";
+  const quotaBytes = s.quotaGB * 1e9;
 
   return (
     <div className="drive">
       <aside className="board" aria-label="Folders">
         <h2><Folder className="ic" aria-hidden />Directory</h2>
         <div>
-          {FOLDERS.map((f) => (
+          {s.folders.map((f) => (
             <button key={f.id} aria-current={f.id === s.folder} onClick={() => selectFolder(f.id)}>
               <span className="arrow"><ChevronRight className="ic" aria-hidden /></span>
               <span>{f.name}</span>
-              <small>{f.files} files</small>
+              <small>{f.files === 1 ? "1 file" : `${f.files} files`}</small>
             </button>
           ))}
         </div>
         <div className="meter">
-          <b>{formatGB(s.usedGB)}</b> <span style={{ color: "#9DA4AC" }}>of {formatQuota(s.quotaGB)}</span>
-          <div className="bar"><i style={{ width: `${Math.min(100, (s.usedGB / s.quotaGB) * 100)}%` }} /></div>
+          <b>{formatBytes(s.usedBytes)}</b> <span style={{ color: "#9DA4AC" }}>of {formatQuota(s.quotaGB)}</span>
+          <div className="bar"><i style={{ width: `${Math.min(100, (s.usedBytes / quotaBytes) * 100)}%` }} /></div>
           <small>Stored on Backblaze B2, encrypted at rest</small>
         </div>
       </aside>
@@ -52,7 +53,7 @@ export function Drive() {
         <div className="sheet-bar">
           <h2>{name}</h2>
           <div className="actions">
-            <button className="btn" onClick={() => toast("New folder: name it, then drop files in.")}><FolderPlus className="ic" aria-hidden />New folder</button>
+            <button className="btn" onClick={openNewFolder}><FolderPlus className="ic" aria-hidden />New folder</button>
             {canManage && <button className="btn" onClick={() => openIssue()}><IdCard className="ic" aria-hidden />Give an agent a pass</button>}
             <button className="btn primary" onClick={uploadFile}><Upload className="ic" aria-hidden />Upload</button>
           </div>
