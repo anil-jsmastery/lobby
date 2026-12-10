@@ -10,6 +10,7 @@ import { ago, formatGB, formatQuota } from "@/lib/fake/format";
 import {
   hideFile, openIssue, openPass, restoreFile, selectFolder, setShowHidden, toast, uploadFile, useLobby,
 } from "@/lib/fake/store";
+import { useCanManagePasses } from "@/lib/team-roles";
 
 const FILE_ICONS: Record<FileType, typeof File> = {
   pdf: FileText, doc: FileText, sheet: FileSpreadsheet, image: ImageIcon, archive: FileArchive,
@@ -17,6 +18,7 @@ const FILE_ICONS: Record<FileType, typeof File> = {
 
 export function Drive() {
   const s = useLobby();
+  const canManage = useCanManagePasses();
   if (!s) return null;
 
   const files = s.files
@@ -51,7 +53,7 @@ export function Drive() {
           <h2>{name}</h2>
           <div className="actions">
             <button className="btn" onClick={() => toast("New folder: name it, then drop files in.")}><FolderPlus className="ic" aria-hidden />New folder</button>
-            <button className="btn" onClick={() => openIssue()}><IdCard className="ic" aria-hidden />Give an agent a pass</button>
+            {canManage && <button className="btn" onClick={() => openIssue()}><IdCard className="ic" aria-hidden />Give an agent a pass</button>}
             <button className="btn primary" onClick={uploadFile}><Upload className="ic" aria-hidden />Upload</button>
           </div>
         </div>
