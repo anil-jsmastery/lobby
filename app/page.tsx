@@ -1,21 +1,12 @@
 import Link from "next/link";
-import { Ban, CircleSlash, Clock, Eye, Folder, IdCard, Plus, ShieldCheck, Users } from "lucide-react";
+import { Ban, CircleSlash, Clock, Eye, Folder, Plus, ShieldCheck } from "lucide-react";
+import { Brand } from "@/components/brand";
 import { HeroBadge } from "@/components/hero-badge";
+import { LandingActions } from "@/components/landing-actions";
+import { SIGN_UP } from "@/lib/clerk-urls";
 import { PlanCard } from "@/components/plans";
 import { Seeded } from "@/components/seeded";
 import { PLANS } from "@/lib/fake/data";
-
-// Until Clerk is in, both sign-in and sign-up go straight to the drive.
-const SIGN_IN = "/drive";
-const SIGN_UP = "/drive";
-
-function Brand() {
-  return (
-    <Link className="brand" href="/" aria-label="Lobby home">
-      <span className="mark"><IdCard className="ic" aria-hidden /></span>Lobby
-    </Link>
-  );
-}
 
 const REFUSALS = [
   { title: "Not on the pass", text: "It tried to delete a file. The pass can look, not remove." },
@@ -28,10 +19,7 @@ export default function Landing() {
     <>
       <div className="l-top">
         <Brand />
-        <div className="actions">
-          <Link className="btn ghost" href={SIGN_IN}>Sign in</Link>
-          <Link className="btn yellow" href={SIGN_UP}>Create your team</Link>
-        </div>
+        <div className="actions"><LandingActions /></div>
       </div>
 
       <main>
@@ -40,10 +28,7 @@ export default function Landing() {
             <div>
               <h1>People get accounts. <span>Agents get a pass.</span></h1>
               <p>Lobby is a file drive for your team, with a front desk for AI agents. Each agent gets one folder, look or look and add, for a set time. Void the pass and it&apos;s out on its next call.</p>
-              <div className="ctas">
-                <Link className="btn yellow" href={SIGN_UP}><Users className="ic" aria-hidden />Create your team</Link>
-                <Link className="btn outline" href={SIGN_IN}>Sign in</Link>
-              </div>
+              <div className="ctas"><LandingActions hero /></div>
             </div>
             <div className="hero-art">
               <span className="lanyard" aria-hidden="true" />

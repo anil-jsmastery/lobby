@@ -247,6 +247,7 @@
   .l-top .btn { border-color: #fff; }
   .l-top .btn.ghost { color: #fff; border-color: transparent; background: transparent; }
   .l-top .btn.ghost:hover { background: var(--graphite-2); }
+  .auth { min-height: calc(100vh - 68px); display: grid; place-items: center; padding: 48px 16px; }
   .hero { background: var(--graphite); color: #fff; padding: 56px 28px 72px; border-bottom: 8px solid var(--yellow); }
   .hero-in { max-width: 1184px; margin: 0 auto; display: grid; grid-template-columns: 1.15fr .85fr; gap: 56px; align-items: center; }
   .hero h1 { font-weight: 900; font-size: 76px; line-height: .98; letter-spacing: -.035em; margin: 0; }

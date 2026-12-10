@@ -5,11 +5,13 @@ import { ACCESS, passPrefix } from "@/lib/pass-rules";
 import { TEAM, folderName } from "@/lib/fake/data";
 import { ago, left, mask, when } from "@/lib/fake/format";
 import { closePass, useLobby, voidPass } from "@/lib/fake/store";
+import { useCanManagePasses } from "@/lib/team-roles";
 import { Modal } from "./modal";
 import { PassBadge } from "./pass-badge";
 
 export function PassDialog() {
   const s = useLobby();
+  const canManage = useCanManagePasses();
   const p = s?.openPassId ? s.passes.find((x) => x.id === s.openPassId) : undefined;
   const events = p && s ? s.events.filter((e) => e.passId === p.id) : [];
   return (
@@ -38,7 +40,7 @@ export function PassDialog() {
                 <li key={e.id} className={e.kind}><time>{when(e.at, s.now)}</time><span>{e.text}</span></li>
               )) : <li className="muted">No activity yet.</li>}
             </ul>
-            {p.status === "active" && (
+            {p.status === "active" && canManage && (
               <div className="dlg-foot">
                 <button className="btn danger" onClick={() => voidPass(p.id)}><Ban className="ic" aria-hidden />Void pass</button>
               </div>

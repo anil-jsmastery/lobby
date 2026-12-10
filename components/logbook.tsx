@@ -6,6 +6,7 @@ import {
 import type { EventKind, LogEvent } from "@/lib/fake/data";
 import { when } from "@/lib/fake/format";
 import { restoreFile, runDrill, setLogFilter, useHydrated, useLobby, type LogFilter } from "@/lib/fake/store";
+import { useCanManagePasses } from "@/lib/team-roles";
 
 const FILTERS: { id: LogFilter; label: string }[] = [
   { id: "all", label: "Everything" },
@@ -29,6 +30,7 @@ const matches = (f: LogFilter, e: LogEvent) =>
 
 export function Logbook() {
   const s = useLobby();
+  const canManage = useCanManagePasses();
   const filter = s?.logFilter ?? "all";
   const events = s ? s.events.filter((e) => matches(filter, e)) : [];
   return (
@@ -38,9 +40,12 @@ export function Logbook() {
           <h1>Logbook</h1>
           <p>Every entry, every exit, and every agent that was turned away at the door.</p>
         </div>
-        <div className="actions">
-          <button className="btn yellow" onClick={runDrill}><Play className="ic" aria-hidden />Run the delete drill</button>
-        </div>
+        {/* The drill issues and voids a pass, so it's for admins too. */}
+        {canManage && (
+          <div className="actions">
+            <button className="btn yellow" onClick={runDrill}><Play className="ic" aria-hidden />Run the delete drill</button>
+          </div>
+        )}
       </div>
       <div className="filters" role="group" aria-label="Filter the logbook">
         {FILTERS.map((f) => (

@@ -5,12 +5,14 @@ import { Copy, Eye, IdCard, Lock, Plus, X } from "lucide-react";
 import { passPrefix, type Access } from "@/lib/pass-rules";
 import { DURATIONS, FOLDERS, RUNNERS, TEAM, type Pass } from "@/lib/fake/data";
 import { closeIssue, copyText, issuePass, useLobby } from "@/lib/fake/store";
+import { useCanManagePasses } from "@/lib/team-roles";
 import { Modal } from "./modal";
 import { PassBadge } from "./pass-badge";
 
 export function IssueDialog() {
   const s = useLobby();
-  const issue = s?.issue ?? null;
+  const canManage = useCanManagePasses();
+  const issue = canManage ? s?.issue ?? null : null;
   const issued = issue?.issued && s?.passes.find((p) => p.id === issue.issued?.passId);
   return (
     <Modal open={!!issue} onClose={closeIssue} aria-labelledby="issue-title">

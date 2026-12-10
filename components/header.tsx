@@ -2,9 +2,11 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { BookOpen, ChevronDown, CreditCard, HardDrive, IdCard, Users } from "lucide-react";
-import { TEAM, USER } from "@/lib/fake/data";
-import { toast } from "@/lib/fake/store";
+import { OrganizationSwitcher, UserButton } from "@clerk/nextjs";
+import { BookOpen, CreditCard, HardDrive, IdCard } from "lucide-react";
+import { Brand } from "./brand";
+import { teamSwitcherAppearance, userButtonAppearance } from "@/lib/clerk-appearance";
+import { CREATE_TEAM, HOME } from "@/lib/clerk-urls";
 
 const NAV = [
   { href: "/drive", label: "Drive", Icon: HardDrive },
@@ -17,9 +19,7 @@ export function Header() {
   const pathname = usePathname();
   return (
     <header className="topbar">
-      <Link className="brand" href="/" aria-label="Lobby home">
-        <span className="mark"><IdCard className="ic" aria-hidden /></span>Lobby
-      </Link>
+      <Brand />
       <nav className="topnav" aria-label="Main">
         {NAV.map(({ href, label, Icon }) => (
           <Link key={href} href={href} aria-current={pathname.startsWith(href) ? "page" : undefined}>
@@ -28,10 +28,16 @@ export function Header() {
         ))}
       </nav>
       <div className="hright">
-        <button className="team" aria-label="Switch team space" onClick={() => toast("Switch team spaces here (Clerk organizations).")}>
-          <Users className="ic" aria-hidden /><span>{TEAM.name}</span><ChevronDown className="ic" aria-hidden />
-        </button>
-        <span className="avatar" title="Signed in">{USER.initials}</span>
+        <OrganizationSwitcher
+          hidePersonal
+          createOrganizationMode="navigation"
+          createOrganizationUrl={CREATE_TEAM}
+          afterCreateOrganizationUrl={HOME}
+          afterSelectOrganizationUrl={HOME}
+          afterLeaveOrganizationUrl={HOME}
+          appearance={teamSwitcherAppearance}
+        />
+        <UserButton appearance={userButtonAppearance} />
       </div>
     </header>
   );
