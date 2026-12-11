@@ -1,0 +1,59 @@
+// The only place in the app that creates a Backblaze key (enforced by eslint.config.mjs).
+// The server key has writeKeys, so it could create a key with any capability, including
+// bypassGovernance. Capabilities therefore come only from ACCESS in lib/pass-rules.ts.
+import { randomBytes } from "node:crypto";
+import { B2Client, bucketId as toBucketId } from "@backblaze-labs/b2-sdk";
+import { ACCESS, passPrefix, type Access } from "@/lib/pass-rules";
+
+const MAX_DURATION_SECONDS = 999 * 24 * 60 * 60; // Backblaze: less than 1000 days
+
+let serverClient: Promise<B2Client> | null = null;
+
+/** The lobby-server client, authorized once per process. */
+export function b2Server(): Promise<B2Client> {
+  serverClient ??= (async () => {
+    const { B2_SERVER_KEY_ID, B2_SERVER_KEY } = process.env;
+    if (!B2_SERVER_KEY_ID || !B2_SERVER_KEY) throw new Error("Missing B2_SERVER_KEY_ID or B2_SERVER_KEY");
+    const client = new B2Client({ applicationKeyId: B2_SERVER_KEY_ID, applicationKey: B2_SERVER_KEY });
+    await client.authorize();
+    return client;
+  })().catch((error) => {
+    serverClient = null;
+    throw error;
+  });
+  return serverClient;
+}
+
+/**
+ * Creates a pass key: our bucket only, the folder's path only, for a set time.
+ * Returns the secret once. The caller shows it and must never store or log it.
+ */
+export async function createPassKey(options: {
+  team: string;
+  folder: string;
+  access: Access;
+  durationSeconds: number;
+}): Promise<{ keyId: string; keyName: string; secret: string; expiresAt: Date }> {
+  const { team, folder, access, durationSeconds } = options;
+  const bucketId = process.env.B2_BUCKET_ID;
+  if (!bucketId) throw new Error("Missing B2_BUCKET_ID");
+  if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_DURATION_SECONDS) {
+    throw new Error("Pass duration must be a whole number of seconds, from 1 second to 999 days");
+  }
+
+  const client = await b2Server();
+  const key = await client.createKey({
+    keyName: `lobby-pass-${randomBytes(8).toString("hex")}`,
+    capabilities: ACCESS[access].caps,
+    bucketIds: [toBucketId(bucketId)],
+    namePrefix: passPrefix(team, folder),
+    validDurationInSeconds: durationSeconds,
+  });
+
+  return {
+    keyId: key.applicationKeyId,
+    keyName: key.keyName,
+    secret: key.applicationKey,
+    expiresAt: new Date(key.expirationTimestamp ?? Date.now() + durationSeconds * 1000),
+  };
+}

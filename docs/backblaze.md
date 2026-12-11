@@ -1,0 +1,77 @@
+# Backblaze B2: notes for Lobby
+
+Read from backblaze.com/docs, /apidocs and backblaze-labs on 2026-12-11. "Check" means the docs leave it unclear: test before relying on it. Keep each Check until it has been tested.
+
+## Decisions (2026-12-11)
+- The pass rules in CLAUDE.md stay as they are. Look & add keeps `writeFiles`, including hide and overwrite.
+- Hiding counts as not deleting. Hidden files are kept 30 days so a team admin can restore them, and the UI says so.
+- Step 8 tests whether `s3_delete_object` works with only `writeFiles`, and whether the MCP needs `listAllBucketNames` for a Look pass. Step 9 tests whether Void is instant.
+
+## SDK: `@backblaze-labs/b2-sdk`
+- Official, "incubating in Backblaze Labs", pre-1.0 (reference shows v0.7.0); 0.4.0 had breaking type changes. Node 22.3+. No runtime deps.
+- `new B2Client({ applicationKeyId, applicationKey })`, then `await client.authorize()` before any call. Env: `B2_APPLICATION_KEY_ID`, `B2_APPLICATION_KEY`.
+- Keys: `client.createKey({ keyName, capabilities, bucketIds, namePrefix, validDurationInSeconds })`, `client.deleteKey(id)`, `client.listKeys()`.
+- Files: `client.getBucket(name)` (returns `null` if missing), `bucket.listFileNames({ prefix })`, `bucket.upload({ fileName, source, contentType })`.
+- Subpaths: `/s3` (presign helpers), `/notifications` (webhooks), `/simulator` (fake B2 for tests), `/raw`, `/errors`.
+
+## MCP server: `@backblaze-labs/b2-mcp`
+- Official, also incubating. Run with `npx -y @backblaze-labs/b2-mcp`. Node `^22.22.2 || ^24 || ^26`. Env: `B2_APPLICATION_KEY_ID`, `B2_APPLICATION_KEY`, optional `B2_REGION`.
+- Transports: stdio (default) or Streamable HTTP. 40 tools: `b2_*` native (keys, buckets, notifications, retention), `s3_*` data plane (put/get/delete/copy/list/multipart/presign), 4 analytics.
+- Tools are registered by the key's capabilities, so a pass key only sees what it can use. The key is the boundary, not the server.
+- `B2_DESTRUCTIVE_POLICY`: `confirm` (stdio default) | `elicit` | `block` (HTTP default) | `allow`. This is set by whoever runs the server, not by us.
+- Inline `s3_put_object`/`s3_get_object` cap at 1 MiB; bigger files go through presigned URLs the server mints.
+- Check (step 8): which tools a Look key (`listBuckets, listFiles, readFiles`) actually exposes, and whether startup needs `listAllBucketNames`.
+
+## Buckets
+- Bucket names are globally unique across all Backblaze accounts: 6–63 characters, letters, digits and `-`, and not starting with `b2-`. Ours needs random characters, e.g. `lobby-files-7k2q9x`. Max 100 buckets per account.
+- Ours: `lobby-drive-…`, private, Object Lock on, 7-day governance default retention, made by `npm run b2:setup` (`scripts/b2-setup.ts`).
+- Tested: `b2_create_bucket` rejects `defaultRetention` ("unknown field") though the SDK types allow it; set it with `bucket.update` after creating.
+
+## Application keys (what a pass is)
+- `b2_create_key`: `capabilities` (required), `keyName` (≤100 chars, letters/digits/`-`), `bucketIds`, `namePrefix`, `validDurationInSeconds` (positive, < 1000 days). The secret `applicationKey` is returned only once.
+- `bucketIds` restricts to our bucket; `namePrefix` restricts every read, write and list to names starting with it. Without `bucketIds` the prefix applies to all buckets, so always send both.
+- A prefix-restricted key must pass a matching or narrower `prefix` when listing, or the list is denied.
+- Use `teams/{team}/{folder}/` with the trailing slash, or `teams/t/docs` would also match `teams/t/docs-old/`.
+- Auth tokens last 24h. An expired key can't mint new tokens. Check (step 9): whether a token already issued keeps working until its 24h end after the key expires or is deleted. If it does, Void is not instant.
+
+Capabilities we use:
+- `listBuckets`: `b2_list_buckets`. A bucket-restricted key must name the bucket in the request.
+- `listFiles`: `b2_list_file_names`, `b2_list_file_versions`, `b2_list_unfinished_large_files`.
+- `readFiles`: `b2_download_file_by_id`, `b2_download_file_by_name`, `b2_get_file_info`.
+
+Everything `writeFiles` allows:
+- `b2_get_upload_url`, `b2_upload_file`, and the whole large-file flow: `b2_start_large_file`, `b2_get_upload_part_url`, `b2_upload_part`, `b2_list_parts`, `b2_finish_large_file`, `b2_cancel_large_file`.
+- **`b2_hide_file`**: a Look & add agent can hide any file in its folder. Hiding is not deleting (see below), but to the team the file disappears.
+- **Overwrite**: uploading to an existing name makes a new current version, and the old one becomes a hidden older version. Agents can replace files, not only add them.
+- Check (step 8): whether S3 `DeleteObject` without a version ID (the MCP `s3_delete_object`) works with `writeFiles` alone by writing a hide marker.
+- Check: whether `b2_copy_file` / S3 `CopyObject` needs `writeFiles`, and whether it also needs `readFiles` on the source.
+- Check: whether an upload that sets retention or legal hold, without those capabilities, is rejected or ignored.
+
+Tested: a key with `writeKeys` can create a key with capabilities it doesn't have itself, such as `bypassGovernance`. So lobby-server, which manages pass keys, could create a key that gets around governance-mode Object Lock. Decision (2026-12-11): keep governance mode, since agents never get the server key. `createPassKey` in `lib/pass-key.ts` is the only app code that calls `createKey`, with capabilities only from `ACCESS` in `lib/pass-rules.ts`. ESLint enforces this (`no-restricted-syntax`); `scripts/b2-setup.ts` is the only exception (master key, run by hand). Keys with `listKeys`/`writeKeys`/`deleteKeys` can't be limited to one bucket.
+
+Never granted: `deleteFiles` (`b2_delete_file_version`, permanent), `shareFiles` (`b2_get_download_authorization`), `bypassGovernance`, and any key, bucket, retention or notification capability.
+
+## Hide vs delete, Object Lock
+- Hide adds a version with action `hide`; download by name returns 404. Older versions stay, can be read by file ID and are still billed. Undo a hide by deleting the hide marker (our server key, `deleteFiles`).
+- `b2_delete_file_version` removes one version for good. Needs `deleteFiles`.
+- Lifecycle rules: `daysFromHidingToDeleting` turns a hide or an overwrite into a real delete after that many days. The default keeps all versions. Set (decision above) on the whole bucket: `{ fileNamePrefix: '', daysFromHidingToDeleting: 30 }`. Overwritten older versions are also deleted after 30 days. Rules run once a day, so a deletion can land up to a day late.
+- Object Lock: can be enabled on an existing bucket but never turned off. Governance mode can be overridden with `bypassGovernance`; compliance mode can't be shortened. Retention is 1–3000 days. Locked versions can't be deleted (401 `access_denied`).
+- Check: the docs say default bucket retention needs Object Lock "when you create a bucket", which contradicts enabling it later.
+- Check: whether a locked file can still be hidden. Object Lock is not shown to block hiding.
+
+## Presigned links and CORS
+- `/s3`: `presignS3GetObjectUrl({ ...creds, bucketName, fileName, expiresIn })` and `presignS3PutObjectUrl({ ..., contentType, expiresIn })`. They sign locally on the server, and the browser gets only the URL. Region comes from `s3.<region>.backblazeb2.com`.
+- Native downloads: `b2_get_download_authorization` (`shareFiles`, `fileNamePrefix`, 1s–604800s) gives a token for `?Authorization=` on `b2_download_file_by_name` only. Browsers strip the Authorization header on CORS requests, so it must go in the query.
+- Browser uploads: presigned S3 PUT. Presigned `POST` (form policies) is not supported. `b2_get_upload_url` can't be called from the browser, and its token allows "any path in the bucket", so don't give that token to the browser.
+- Check: the S3 presigned URL max expiry, the single PUT size limit, and whether a presigned PUT enforces Content-Type/Length.
+- Check (step 9): whether a presigned URL minted from a pass key (MCP `s3_get_presigned_url`) keeps working after Void.
+- CORS: set it with native `corsRules` (b2_update_bucket) or S3 `PutBucketCors`, not both. Native rules aren't visible through S3. Up to 100 rules; the first match wins. Fields: `corsRuleName`, `allowedOrigins`, `allowedOperations` (`s3_put_object`, `s3_get_object`, `s3_head_object`, `b2_download_file_by_name`, …), `allowedHeaders`, `exposeHeaders`, `maxAgeSeconds` ≤ 86400.
+- Tested: B2 accepts `s3_put` (the SDK's `CORS_ALLOWED_OPERATIONS`: `s3_get`, `s3_put`, `s3_head`, `s3_delete`, plus `b2_*`; `s3_post` is rejected).
+- Check: how long CORS changes take to apply, and the headers a presigned PUT preflight needs (likely `content-type`; expose `ETag`).
+
+## Event notifications
+- Set rules with `bucket.setNotificationRules([{ name, eventTypes, objectNamePrefix, isEnabled, targetConfiguration: { targetType: 'webhook', url, hmacSha256SigningSecret } }])`. Needs `writeBucketNotifications` (server key only).
+- Verify with `requireValidWebhook({ body, signature, secret })` from `/notifications`, using header `B2_WEBHOOK_SIGNATURE_HEADER` (`X-Bz-Event-Notification-Signature: v1=<hex HMAC-SHA256 of raw body>`). Pass the raw bytes: re-serialized JSON breaks the HMAC. Return 401 on mismatch.
+- Reply 200 within 3 seconds, then process. Dedupe on `eventId`: deliveries can repeat. Payload: `events[]` with `eventType`, `objectName`, `objectSize`, `objectVersionId`, `eventTimestamp` (ms).
+- Check: the exact `eventType` names for upload, hide and delete (the SDK has `EventType.ObjectCreatedAll`).
+- Check: test events (`b2:TestEvent`): one doc says they're signed with a dummy key, another says with the rule's secret.
