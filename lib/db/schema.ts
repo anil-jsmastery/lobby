@@ -39,7 +39,8 @@ export const files = pgTable(
     addedAt: at("added_at").notNull().defaultNow(),
     hiddenAt: at("hidden_at"),
   },
-  (t) => [index("files_folder").on(t.folderId)],
+  // One row per name in a folder, as in the bucket: uploading the same name again replaces it.
+  (t) => [uniqueIndex("files_folder_name").on(t.folderId, t.name)],
 );
 
 export const access = pgEnum("access", ["look", "look_add"]);

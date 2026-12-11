@@ -63,7 +63,10 @@ Never granted: `deleteFiles` (`b2_delete_file_version`, permanent), `shareFiles`
 - `/s3`: `presignS3GetObjectUrl({ ...creds, bucketName, fileName, expiresIn })` and `presignS3PutObjectUrl({ ..., contentType, expiresIn })`. They sign locally on the server, and the browser gets only the URL. Region comes from `s3.<region>.backblazeb2.com`.
 - Native downloads: `b2_get_download_authorization` (`shareFiles`, `fileNamePrefix`, 1s–604800s) gives a token for `?Authorization=` on `b2_download_file_by_name` only. Browsers strip the Authorization header on CORS requests, so it must go in the query.
 - Browser uploads: presigned S3 PUT. Presigned `POST` (form policies) is not supported. `b2_get_upload_url` can't be called from the browser, and its token allows "any path in the bucket", so don't give that token to the browser.
-- Check: the S3 presigned URL max expiry, the single PUT size limit, and whether a presigned PUT enforces Content-Type/Length.
+- SDK: presigned URLs last at most 604800s (7 days). We use 15 minutes for uploads and downloads (`lib/storage.ts`).
+- Tested (2026-12-11): with Object Lock on, a presigned PUT without `Content-MD5` or `x-amz-checksum-*` is refused (400). `x-amz-checksum-*` must be signed, and the SDK's presign helpers can't sign it. An unsigned `Content-MD5` works, and B2 checks it (wrong hash: 400). The browser computes it with `spark-md5`, and CORS allows `content-md5`.
+- Tested: a signed `contentLength` is enforced (a different body length: 403). The GET link's `responseContentDisposition` comes back as the response header.
+- Check: the single PUT size limit (we cap at 5 GB), and whether a presigned PUT enforces Content-Type.
 - Check (step 9): whether a presigned URL minted from a pass key (MCP `s3_get_presigned_url`) keeps working after Void.
 - CORS: set it with native `corsRules` (b2_update_bucket) or S3 `PutBucketCors`, not both. Native rules aren't visible through S3. Up to 100 rules; the first match wins. Fields: `corsRuleName`, `allowedOrigins`, `allowedOperations` (`s3_put_object`, `s3_get_object`, `s3_head_object`, `b2_download_file_by_name`, …), `allowedHeaders`, `exposeHeaders`, `maxAgeSeconds` ≤ 86400.
 - Tested: B2 accepts `s3_put` (the SDK's `CORS_ALLOWED_OPERATIONS`: `s3_get`, `s3_put`, `s3_head`, `s3_delete`, plus `b2_*`; `s3_post` is rejected).

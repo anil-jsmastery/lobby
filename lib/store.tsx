@@ -7,6 +7,8 @@
 // server HTML and the hydrating browser show exactly the same thing.
 
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
+import SparkMD5 from "spark-md5";
+import { finishUpload, getDownloadLink, startUpload } from "@/lib/actions";
 import { PLANS, type PlanId } from "@/lib/fake/data";
 import type { TeamData } from "@/lib/types";
 
@@ -134,10 +136,59 @@ export const setShowHidden = (v: boolean) => set(() => ({ showHidden: v }));
 export const openNewFolder = () => set(() => ({ newFolder: counter++ }));
 export const closeNewFolder = () => set((s) => (s.newFolder === null ? {} : { newFolder: null }));
 
-// Files and passes live in Backblaze B2. Until it's connected, these say so
-// instead of pretending.
-const STORAGE_SOON = "This needs Backblaze B2, which isn't connected yet.";
-export const uploadFile = () => toast(`Uploads: ${STORAGE_SOON}`);
+/**
+ * Content-MD5 for a file, read in pieces so big files don't fill memory. Our bucket
+ * has Object Lock, and Backblaze then refuses an upload without it (tested 2026-12-11).
+ */
+async function contentMd5(file: File) {
+  const md5 = new SparkMD5.ArrayBuffer();
+  const step = 8 * 1024 * 1024;
+  for (let at = 0; at < file.size; at += step) md5.append(await file.slice(at, at + step).arrayBuffer());
+  const hex = md5.end();
+  return btoa(String.fromCharCode(...(hex.match(/../g) ?? []).map((h) => parseInt(h, 16))));
+}
+
+/** Pick a file and send it straight to Backblaze with a short-lived link from our server. */
+export function uploadFile(folderId: string) {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.onchange = async () => {
+    const file = input.files?.[0];
+    if (!file) return;
+    try {
+      toast(`Uploading ${file.name}…`);
+      // Hash first, so a big file doesn't use up the link's 15 minutes.
+      const md5 = await contentMd5(file);
+      const start = await startUpload({ folderId, name: file.name, size: file.size, type: file.type });
+      if (!start.ok) return toast(start.error);
+      const headers = { "Content-Type": start.contentType, "Content-MD5": md5 };
+      const put = await fetch(start.url, { method: "PUT", body: file, headers });
+      if (!put.ok) return toast(`${start.name} didn't upload. Try again.`);
+      const done = await finishUpload({ folderId, name: start.name });
+      toast(done.ok ? `${done.name} uploaded.` : done.error);
+    } catch {
+      toast(`${file.name} didn't upload. Try again.`);
+    }
+  };
+  input.click();
+}
+
+export async function downloadFile(id: string) {
+  try {
+    const link = await getDownloadLink(id);
+    if (!link.ok) return toast(link.error);
+    const a = document.createElement("a");
+    a.href = link.url;
+    a.rel = "noopener";
+    a.click();
+    toast("Download started. The link works for 15 minutes.");
+  } catch {
+    toast("Couldn't start the download. Try again.");
+  }
+}
+
+// Hiding, restoring and passes come next. Until then, these say so instead of pretending.
+const STORAGE_SOON = "This isn't built yet.";
 // They take the id they'll act on, once they can.
 export const hideFile: (id: string) => void = () => toast(`Hiding files: ${STORAGE_SOON}`);
 export const restoreFile: (id: string) => void = () => toast(`Restoring files: ${STORAGE_SOON}`);

@@ -8,7 +8,7 @@ import {
 import type { DriveFile, FileType } from "@/lib/types";
 import { ago, formatBytes, formatQuota } from "@/lib/format";
 import {
-  hideFile, openIssue, openNewFolder, openPass, restoreFile, selectFolder, setShowHidden, toast, uploadFile, useLobby,
+  downloadFile, hideFile, openIssue, openNewFolder, openPass, restoreFile, selectFolder, setShowHidden, toast, uploadFile, useLobby,
 } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
 
@@ -55,7 +55,7 @@ export function Drive() {
           <div className="actions">
             <button className="btn" onClick={openNewFolder}><FolderPlus className="ic" aria-hidden />New folder</button>
             {canManage && <button className="btn" onClick={() => openIssue()}><IdCard className="ic" aria-hidden />Give an agent a pass</button>}
-            <button className="btn primary" onClick={uploadFile}><Upload className="ic" aria-hidden />Upload</button>
+            <button className="btn primary" onClick={() => uploadFile(s.folder)} disabled={!s.folder}><Upload className="ic" aria-hidden />Upload</button>
           </div>
         </div>
         <div className="access-strip">
@@ -112,7 +112,7 @@ function FileRow({ f, now }: { f: DriveFile; now: number }) {
             <button className="btn sm" onClick={() => restoreFile(f.id)}><RotateCcw className="ic" aria-hidden />Restore</button>
           ) : (
             <>
-              <button className="iconbtn" aria-label={`Download ${f.name}`} onClick={() => toast("Download started. The link works for 15 minutes.")}><Download className="ic" aria-hidden /></button>
+              <button className="iconbtn" aria-label={`Download ${f.name}`} onClick={() => downloadFile(f.id)}><Download className="ic" aria-hidden /></button>
               <button className="iconbtn" aria-label="Copy share link" onClick={() => toast("Share link copied. It works for 7 days.")}><LinkIcon className="ic" aria-hidden /></button>
               <button className="iconbtn" aria-label={`Hide ${f.name}`} onClick={() => hideFile(f.id)}><EyeOff className="ic" aria-hidden /></button>
             </>
