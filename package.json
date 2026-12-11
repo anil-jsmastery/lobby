@@ -9,9 +9,11 @@
     "lint": "eslint",
     "db:generate": "drizzle-kit generate",
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
-    "db:studio": "drizzle-kit studio"
+    "db:studio": "drizzle-kit studio",
+    "b2:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/b2-setup.ts"
   },
   "dependencies": {
+    "@backblaze-labs/b2-sdk": "^0.7.0",
     "@clerk/nextjs": "^7.12.4",
     "drizzle-orm": "^0.45.4",
     "lucide-react": "^1.89.0",
