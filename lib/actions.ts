@@ -1,9 +1,12 @@
 "use server";
 
 import { refresh } from "next/cache";
-import { auth } from "@clerk/nextjs/server";
+import { auth, currentUser } from "@clerk/nextjs/server";
+import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { folders } from "@/lib/db/schema";
+import { events, files, folders } from "@/lib/db/schema";
+import { downloadLink, MAX_UPLOAD_BYTES, objectKey, safeContentType, storedSize, uploadLink } from "@/lib/storage";
+import { formatBytes } from "@/lib/format";
 import { ensureTeam } from "@/lib/team-data";
 
 const MAX_NAME = 60;
@@ -43,4 +46,112 @@ export async function addFolder(rawName: string): Promise<AddFolderResult> {
 
   refresh();
   return { ok: true, id: made.id, name };
+}
+
+const MAX_FILE_NAME = 200;
+const isUuid = (id: string) => /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(id);
+
+/** A plain file name: no folders, no control characters, never "." or "..". */
+function cleanFileName(raw: string) {
+  const name = String(raw ?? "")
+    .normalize("NFC")
+    .replace(/[\u0000-\u001f\u007f]/g, "")
+    .replace(/[/\\]/g, "-")
+    .trim();
+  if (!name || name === "." || name === "..") return null;
+  if (new TextEncoder().encode(name).length > MAX_FILE_NAME) return null;
+  return name;
+}
+
+/** The team's folder, or null if it isn't the signed-in team's. */
+async function teamFolder(teamId: string, folderId: string) {
+  if (!isUuid(folderId)) return null;
+  const [folder] = await db
+    .select({ id: folders.id, name: folders.name, slug: folders.slug })
+    .from(folders)
+    .where(and(eq(folders.id, folderId), eq(folders.teamId, teamId)));
+  return folder ?? null;
+}
+
+export type StartUploadResult =
+  | { ok: true; url: string; contentType: string; name: string }
+  | { ok: false; error: string };
+
+/** A link the browser PUTs one file to, inside the open folder's path. Any member can upload. */
+export async function startUpload(input: { folderId: string; name: string; size: number; type: string }): Promise<StartUploadResult> {
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Pick a team first." };
+
+  const name = cleanFileName(input.name);
+  if (!name) return { ok: false, error: "That file name can't be used. Rename it and try again." };
+  const size = Number(input.size);
+  if (!Number.isSafeInteger(size) || size < 0) return { ok: false, error: "Couldn't read that file's size." };
+  if (size > MAX_UPLOAD_BYTES) return { ok: false, error: `Files can be up to ${formatBytes(MAX_UPLOAD_BYTES)}.` };
+
+  const folder = await teamFolder(orgId, String(input.folderId ?? ""));
+  if (!folder) return { ok: false, error: "That folder isn't in this team." };
+
+  const contentType = safeContentType(String(input.type ?? ""));
+  const url = await uploadLink(objectKey(orgId, folder.slug, name), contentType, size);
+  return { ok: true, url, contentType, name };
+}
+
+export type FinishUploadResult = { ok: true; name: string } | { ok: false; error: string };
+
+/** After the browser's PUT: check Backblaze has the file, then save it and log it. */
+export async function finishUpload(input: { folderId: string; name: string }): Promise<FinishUploadResult> {
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Pick a team first." };
+  const name = cleanFileName(input.name);
+  const folder = name && (await teamFolder(orgId, String(input.folderId ?? "")));
+  if (!name || !folder) return { ok: false, error: "That upload doesn't match a folder in this team." };
+
+  // The size comes from Backblaze, not from the browser.
+  const sizeBytes = await storedSize(objectKey(orgId, folder.slug, name));
+  if (sizeBytes === null) return { ok: false, error: `${name} didn't reach storage. Try again.` };
+
+  const user = await currentUser();
+  const by = user?.fullName || user?.username || user?.primaryEmailAddress?.emailAddress || "A team member";
+
+  await db.transaction(async (tx) => {
+    const [file] = await tx
+      .insert(files)
+      .values({ teamId: orgId, folderId: folder.id, name, sizeBytes, addedByType: "person", addedByName: by })
+      .onConflictDoUpdate({
+        target: [files.folderId, files.name],
+        // Uploading a name again makes a new current version in Backblaze, visible even if the old one was hidden.
+        set: { sizeBytes, addedByType: "person", addedByName: by, passId: null, addedAt: new Date(), hiddenAt: null },
+      })
+      .returning({ id: files.id });
+    await tx.insert(events).values({
+      teamId: orgId,
+      actorType: "person",
+      actorName: by,
+      kind: "added",
+      text: `Added ${name} to ${folder.name}.`,
+      fileId: file.id,
+    });
+  });
+
+  refresh();
+  return { ok: true, name };
+}
+
+export type DownloadResult = { ok: true; url: string } | { ok: false; error: string };
+
+/** A link that downloads one of the team's files and stops working after 15 minutes. */
+export async function getDownloadLink(fileId: string): Promise<DownloadResult> {
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Pick a team first." };
+  if (!isUuid(String(fileId ?? ""))) return { ok: false, error: "That file isn't in this team." };
+
+  const [file] = await db
+    .select({ name: files.name, hiddenAt: files.hiddenAt, slug: folders.slug })
+    .from(files)
+    .innerJoin(folders, eq(folders.id, files.folderId))
+    .where(and(eq(files.id, String(fileId ?? "")), eq(files.teamId, orgId)));
+  if (!file) return { ok: false, error: "That file isn't in this team." };
+  if (file.hiddenAt) return { ok: false, error: `${file.name} is hidden. Restore it to download it.` };
+
+  return { ok: true, url: await downloadLink(objectKey(orgId, file.slug, file.name), file.name) };
 }

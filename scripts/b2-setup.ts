@@ -20,7 +20,8 @@ const BUCKET_SETTINGS: { defaultRetention: BucketRetentionPolicy; lifecycleRules
       corsRuleName: "lobby-browser-uploads",
       allowedOrigins: ["http://localhost:3000", "https://lobby-production-12c7eda1.up.railway.app"],
       allowedOperations: ["s3_put"],
-      allowedHeaders: ["content-type", "x-amz-*"],
+      // content-md5: Object Lock makes Backblaze require it on every upload.
+      allowedHeaders: ["content-type", "content-md5", "x-amz-*"],
       exposeHeaders: ["etag"],
       maxAgeSeconds: 3600,
     },
