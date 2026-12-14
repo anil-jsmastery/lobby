@@ -6,6 +6,7 @@ import { SIGN_IN, WELCOME } from "@/lib/clerk-urls";
 import { loadTeam } from "@/lib/team-data";
 import { TeamProvider } from "@/lib/store";
 import { IssueDialog } from "./issue-dialog";
+import { LiveRefresh } from "./live-refresh";
 import { NewFolderDialog } from "./new-folder-dialog";
 import { PassDialog } from "./pass-dialog";
 import { VoidDialog } from "./void-dialog";
@@ -38,6 +39,7 @@ async function WithTeam({ children }: { children: ReactNode }) {
       <PassDialog />
       <VoidDialog />
       <NewFolderDialog />
+      <LiveRefresh />
     </TeamProvider>
   );
 }

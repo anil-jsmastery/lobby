@@ -49,6 +49,7 @@ export type EventKind =
   | "added"
   | "hidden"
   | "restored"
+  | "deleted"
   | "prompt"
   | "summary";
 

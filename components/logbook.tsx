@@ -1,7 +1,7 @@
 "use client";
 
 import {
-  Ban, CircleSlash, Clock, File, IdCard, MessageSquare, Play, RotateCcw, ShieldCheck, Upload, EyeOff,
+  Ban, CircleSlash, Clock, File, FileX, IdCard, MessageSquare, Play, RotateCcw, ShieldCheck, Upload, EyeOff,
 } from "lucide-react";
 import type { EventKind, LogEvent } from "@/lib/types";
 import { when } from "@/lib/format";
@@ -17,7 +17,7 @@ const FILTERS: { id: LogFilter; label: string }[] = [
 
 const PICTS: Partial<Record<EventKind, typeof File>> = {
   denied: CircleSlash, "pass-issued": IdCard, "pass-voided": Ban, expired: Clock, added: Upload,
-  hidden: EyeOff, restored: RotateCcw, prompt: MessageSquare, summary: ShieldCheck,
+  hidden: EyeOff, restored: RotateCcw, deleted: FileX, prompt: MessageSquare, summary: ShieldCheck,
 };
 
 const SIGNS = { capability: "Not on the pass", scope: "Wrong folder", voided: "Pass voided" };
@@ -25,7 +25,7 @@ const SIGNS = { capability: "Not on the pass", scope: "Wrong folder", voided: "P
 const matches = (f: LogFilter, e: LogEvent) =>
   f === "all" ||
   (f === "denied" && e.kind === "denied") ||
-  (f === "files" && ["added", "hidden", "restored"].includes(e.kind)) ||
+  (f === "files" && ["added", "hidden", "restored", "deleted"].includes(e.kind)) ||
   (f === "passes" && ["pass-issued", "pass-voided", "expired"].includes(e.kind));
 
 export function Logbook() {
