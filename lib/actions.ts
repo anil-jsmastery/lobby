@@ -4,13 +4,16 @@ import { refresh } from "next/cache";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { events, files, folders } from "@/lib/db/schema";
+import { events, files, folders, passes } from "@/lib/db/schema";
 import {
   downloadLink, hideObject, MAX_UPLOAD_BYTES, objectKey, restoreObject, safeContentType, storedSize, uploadLink,
 } from "@/lib/storage";
 import { formatBytes } from "@/lib/format";
 import { ensureTeam } from "@/lib/team-data";
-import { HIDDEN_KEEP_DAYS } from "@/lib/types";
+import { DURATIONS, HIDDEN_KEEP_DAYS, RUNNERS, type Pass } from "@/lib/types";
+import { ACCESS, type Access } from "@/lib/pass-rules";
+import { createPassKey, deletePassKey } from "@/lib/pass-key";
+import { PASS_ADMIN } from "@/lib/pass-admin";
 
 const MAX_NAME = 60;
 
@@ -225,4 +228,81 @@ export async function restoreFile(fileId: string): Promise<FileActionResult> {
 
   refresh();
   return { ok: true, message: `${file.name} restored.` };
+}
+
+const MAX_AGENT = 60;
+
+/** `bucket` is the bucket's name, for the agent's first message: the MCP server has no default bucket or prefix setting. */
+export type IssuePassResult = { ok: true; pass: Pass; secret: string; bucket: string } | { ok: false; error: string };
+
+/**
+ * Team admins only. Makes the pass's Backblaze key, then saves the pass with the key ID.
+ * The secret goes back to the browser once, to show the admin, and is never stored or logged.
+ */
+export async function issuePass(input: {
+  agent: string; folderId: string; access: string; duration: string; runner: string;
+}): Promise<IssuePassResult> {
+  const { orgId, userId, has } = await auth();
+  if (!orgId || !userId) return { ok: false, error: "Pick a team first." };
+  if (!has(PASS_ADMIN)) return { ok: false, error: "Only a team admin can issue passes." };
+
+  const agent = String(input.agent ?? "").trim().replace(/\s+/g, " ");
+  if (!agent) return { ok: false, error: "Give the agent a name so you can spot it in the logbook." };
+  if (agent.length > MAX_AGENT) return { ok: false, error: `Keep the agent's name under ${MAX_AGENT} characters.` };
+  const access = String(input.access ?? "");
+  if (!Object.hasOwn(ACCESS, access)) return { ok: false, error: "Choose Look or Look & add." };
+  const duration = DURATIONS.find((d) => d.id === input.duration);
+  if (!duration) return { ok: false, error: "Choose how long the pass lasts." };
+  const runner = RUNNERS.find((r) => r === input.runner) ?? RUNNERS[0];
+  const folder = await teamFolder(orgId, String(input.folderId ?? ""));
+  if (!folder) return { ok: false, error: "That folder isn't in this team." };
+  const bucket = process.env.B2_BUCKET_NAME;
+  if (!bucket) throw new Error("Missing B2_BUCKET_NAME");
+
+  const issuedAt = new Date();
+  const key = await createPassKey({
+    team: orgId,
+    folder: folder.slug,
+    access: access as Access,
+    durationSeconds: duration.ms / 1000,
+  });
+  const by = await signedInName();
+
+  let id: string;
+  try {
+    id = await db.transaction(async (tx) => {
+      const [pass] = await tx
+        .insert(passes)
+        .values({
+          teamId: orgId, folderId: folder.id, agent, access: access as Access, runner, keyId: key.keyId,
+          issuedById: userId, issuedByName: by, issuedAt, expiresAt: key.expiresAt,
+        })
+        .returning({ id: passes.id });
+      await tx.insert(events).values({
+        teamId: orgId,
+        actorType: "person",
+        actorName: by,
+        kind: "pass-issued",
+        text: `Issued a pass to ${agent} for ${folder.name}.`,
+        detail: `${ACCESS[access as Access].label}, ${duration.label}.`,
+        passId: pass.id,
+      });
+      return pass.id;
+    });
+  } catch (error) {
+    // A key with no saved pass couldn't be shown or voided, so it mustn't stay live.
+    await deletePassKey(key.keyId).catch(() => {});
+    throw error;
+  }
+
+  refresh();
+  return {
+    ok: true,
+    secret: key.secret,
+    bucket,
+    pass: {
+      id, agent, folder: folder.id, folderName: folder.name, access: access as Access, issuedBy: by,
+      issuedAt: issuedAt.getTime(), expiresAt: key.expiresAt.getTime(), status: "active", keyId: key.keyId, runner,
+    },
+  };
 }

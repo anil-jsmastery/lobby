@@ -22,6 +22,9 @@ Read from backblaze.com/docs, /apidocs and backblaze-labs on 2026-12-11. "Check"
 - `B2_DESTRUCTIVE_POLICY`: `confirm` (stdio default) | `elicit` | `block` (HTTP default) | `allow`. This is set by whoever runs the server, not by us.
 - Inline `s3_put_object`/`s3_get_object` cap at 1 MiB; bigger files go through presigned URLs the server mints.
 - Check (step 8): which tools a Look key (`listBuckets, listFiles, readFiles`) actually exposes, and whether startup needs `listAllBucketNames`.
+- Read in the 0.2.3 source (2026-12-14), not yet tested live: nothing in the package uses `listAllBucketNames`. Startup only authorizes and registers tools from the key's `allowed.capabilities`; buckets are listed only when a tool or resource asks, and `b2_list_buckets` is auto-scoped to the key's allowed bucket. So a Look pass shouldn't need it. Keep the Check until step 8 runs it.
+- 0.2.3 has no env var or setting for a default bucket or prefix (`B2_FILE_ROOT` is a local disk folder). Its `b2://capabilities` resource lists capabilities but not the key's `namePrefix`, and its instructions say to look for a missing capability when a call fails. Seen 2026-12-14: a Look agent listed without the prefix, got 403 "not entitled", and decided it lacked `listFiles`. So the Pass issued dialog gives a "first message for the agent" with the bucket and prefix.
+- In 0.2.3's tool map, `s3_delete_object` and `s3_delete_objects` register only with `deleteFiles`, so a Look & add pass doesn't get them. Whether Backblaze accepts a versionless S3 `DeleteObject` with only `writeFiles` (other S3 clients) is still the step 8 Check below.
 
 ## Buckets
 - Bucket names are globally unique across all Backblaze accounts: 6–63 characters, letters, digits and `-`, and not starting with `b2-`. Ours needs random characters, e.g. `lobby-files-7k2q9x`. Max 100 buckets per account.
