@@ -8,7 +8,7 @@
 
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import SparkMD5 from "spark-md5";
-import { finishUpload, getDownloadLink, startUpload } from "@/lib/actions";
+import { finishUpload, getDownloadLink, hideFile as hideOnServer, restoreFile as restoreOnServer, startUpload } from "@/lib/actions";
 import { PLANS, type PlanId } from "@/lib/fake/data";
 import type { TeamData } from "@/lib/types";
 
@@ -187,11 +187,26 @@ export async function downloadFile(id: string) {
   }
 }
 
-// Hiding, restoring and passes come next. Until then, these say so instead of pretending.
+export async function hideFile(id: string) {
+  try {
+    const r = await hideOnServer(id);
+    toast(r.ok ? r.message : r.error);
+  } catch {
+    toast("Couldn't hide that file. Try again.");
+  }
+}
+
+export async function restoreFile(id: string) {
+  try {
+    const r = await restoreOnServer(id);
+    toast(r.ok ? r.message : r.error);
+  } catch {
+    toast("Couldn't restore that file. Try again.");
+  }
+}
+
+// The delete drill and passes come next. Until then, these say so instead of pretending.
 const STORAGE_SOON = "This isn't built yet.";
-// They take the id they'll act on, once they can.
-export const hideFile: (id: string) => void = () => toast(`Hiding files: ${STORAGE_SOON}`);
-export const restoreFile: (id: string) => void = () => toast(`Restoring files: ${STORAGE_SOON}`);
 export const runDrill = () => toast(`The delete drill: ${STORAGE_SOON}`);
 
 /* passes */

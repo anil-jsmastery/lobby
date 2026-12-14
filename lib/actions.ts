@@ -5,9 +5,12 @@ import { auth, currentUser } from "@clerk/nextjs/server";
 import { and, eq } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events, files, folders } from "@/lib/db/schema";
-import { downloadLink, MAX_UPLOAD_BYTES, objectKey, safeContentType, storedSize, uploadLink } from "@/lib/storage";
+import {
+  downloadLink, hideObject, MAX_UPLOAD_BYTES, objectKey, restoreObject, safeContentType, storedSize, uploadLink,
+} from "@/lib/storage";
 import { formatBytes } from "@/lib/format";
 import { ensureTeam } from "@/lib/team-data";
+import { HIDDEN_KEEP_DAYS } from "@/lib/types";
 
 const MAX_NAME = 60;
 
@@ -96,6 +99,12 @@ export async function startUpload(input: { folderId: string; name: string; size:
   return { ok: true, url, contentType, name };
 }
 
+/** The signed-in person's name, as the logbook shows it. */
+async function signedInName() {
+  const user = await currentUser();
+  return user?.fullName || user?.username || user?.primaryEmailAddress?.emailAddress || "A team member";
+}
+
 export type FinishUploadResult = { ok: true; name: string } | { ok: false; error: string };
 
 /** After the browser's PUT: check Backblaze has the file, then save it and log it. */
@@ -110,8 +119,7 @@ export async function finishUpload(input: { folderId: string; name: string }): P
   const sizeBytes = await storedSize(objectKey(orgId, folder.slug, name));
   if (sizeBytes === null) return { ok: false, error: `${name} didn't reach storage. Try again.` };
 
-  const user = await currentUser();
-  const by = user?.fullName || user?.username || user?.primaryEmailAddress?.emailAddress || "A team member";
+  const by = await signedInName();
 
   await db.transaction(async (tx) => {
     const [file] = await tx
@@ -143,15 +151,78 @@ export type DownloadResult = { ok: true; url: string } | { ok: false; error: str
 export async function getDownloadLink(fileId: string): Promise<DownloadResult> {
   const { orgId } = await auth();
   if (!orgId) return { ok: false, error: "Pick a team first." };
-  if (!isUuid(String(fileId ?? ""))) return { ok: false, error: "That file isn't in this team." };
-
-  const [file] = await db
-    .select({ name: files.name, hiddenAt: files.hiddenAt, slug: folders.slug })
-    .from(files)
-    .innerJoin(folders, eq(folders.id, files.folderId))
-    .where(and(eq(files.id, String(fileId ?? "")), eq(files.teamId, orgId)));
+  const file = await teamFile(orgId, String(fileId ?? ""));
   if (!file) return { ok: false, error: "That file isn't in this team." };
   if (file.hiddenAt) return { ok: false, error: `${file.name} is hidden. Restore it to download it.` };
 
   return { ok: true, url: await downloadLink(objectKey(orgId, file.slug, file.name), file.name) };
+}
+
+/** One of the team's files with its folder, or null if it isn't the signed-in team's. */
+async function teamFile(teamId: string, fileId: string) {
+  if (!isUuid(fileId)) return null;
+  const [file] = await db
+    .select({ id: files.id, name: files.name, hiddenAt: files.hiddenAt, slug: folders.slug, folderName: folders.name })
+    .from(files)
+    .innerJoin(folders, eq(folders.id, files.folderId))
+    .where(and(eq(files.id, fileId), eq(files.teamId, teamId)));
+  return file ?? null;
+}
+
+export type FileActionResult = { ok: true; message: string } | { ok: false; error: string };
+
+/** Any member can hide a file. Backblaze keeps every version for 30 days, so it can be restored. */
+export async function hideFile(fileId: string): Promise<FileActionResult> {
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Pick a team first." };
+  const file = await teamFile(orgId, String(fileId ?? ""));
+  if (!file) return { ok: false, error: "That file isn't in this team." };
+  if (file.hiddenAt) return { ok: true, message: "Already hidden." };
+
+  await hideObject(objectKey(orgId, file.slug, file.name));
+  const by = await signedInName();
+  await db.transaction(async (tx) => {
+    await tx.update(files).set({ hiddenAt: new Date() }).where(eq(files.id, file.id));
+    await tx.insert(events).values({
+      teamId: orgId,
+      actorType: "person",
+      actorName: by,
+      kind: "hidden",
+      text: `Hid ${file.name} in ${file.folderName}.`,
+      detail: `Every version is kept. Restore it any time in the next ${HIDDEN_KEEP_DAYS} days.`,
+      fileId: file.id,
+    });
+  });
+
+  refresh();
+  return { ok: true, message: `${file.name} hidden. Restore it from the logbook or with Show hidden.` };
+}
+
+/** Any member can restore a hidden file, until Backblaze removes it after 30 days. */
+export async function restoreFile(fileId: string): Promise<FileActionResult> {
+  const { orgId } = await auth();
+  if (!orgId) return { ok: false, error: "Pick a team first." };
+  const file = await teamFile(orgId, String(fileId ?? ""));
+  if (!file) return { ok: false, error: "That file isn't in this team." };
+  if (!file.hiddenAt) return { ok: true, message: "Already restored." };
+
+  const sizeBytes = await restoreObject(objectKey(orgId, file.slug, file.name));
+  if (sizeBytes === null) {
+    return { ok: false, error: `${file.name} was removed ${HIDDEN_KEEP_DAYS} days after it was hidden. It can't be restored.` };
+  }
+  const by = await signedInName();
+  await db.transaction(async (tx) => {
+    await tx.update(files).set({ hiddenAt: null, sizeBytes }).where(eq(files.id, file.id));
+    await tx.insert(events).values({
+      teamId: orgId,
+      actorType: "person",
+      actorName: by,
+      kind: "restored",
+      text: `Restored ${file.name} in ${file.folderName}.`,
+      fileId: file.id,
+    });
+  });
+
+  refresh();
+  return { ok: true, message: `${file.name} restored.` };
 }
