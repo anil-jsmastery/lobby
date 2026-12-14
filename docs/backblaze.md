@@ -97,4 +97,4 @@ Read from backblaze.com/docs and /apidocs on 2026-12-14. The docs contradict eac
 - Lobby's own hide and restore keep the file's row locked while they call Backblaze, so their events wait and then find nothing to do.
 - Test events (`b2:TestEvent`): the docs describe the web console's "Test Rule" button. Not stated whether setting a rule through the API sends one.
 - Check: test event signing: one doc says the rule's secret, another says a dummy key. The webhook logs either way ("received and verified" or "turned away … (a test event)").
-- Check: the docs say to "contact the Support team to request access" to event notifications. Setting the rule fails if the account doesn't have it.
+- Tested (2026-12-14, first deploy): our account doesn't have event notifications. `b2_set_bucket_notification_rules` answers 400 "API not enabled". The docs say to "contact the Support team to request access". Until then no events arrive; the drive and Lobby's own logbook entries work as before. Once access is on, the next deploy or restart sets the rule.
