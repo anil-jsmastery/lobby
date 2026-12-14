@@ -1,8 +1,8 @@
 "use client";
 
-import type { FormEvent } from "react";
+import { useState, type FormEvent } from "react";
 import { Copy, Eye, IdCard, Lock, Plus, X } from "lucide-react";
-import { passPrefix } from "@/lib/pass-rules";
+import { ACCESS, passPrefix } from "@/lib/pass-rules";
 import { DURATIONS, RUNNERS, type Folder, type Pass } from "@/lib/types";
 import { closeIssue, copyText, issuePass, useLobby } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
@@ -13,11 +13,12 @@ export function IssueDialog() {
   const s = useLobby();
   const canManage = useCanManagePasses();
   const issue = canManage ? s?.issue ?? null : null;
-  const issued = issue?.issued && s?.passes.find((p) => p.id === issue.issued?.passId);
+  // The team data catches up after the refresh; until then, show the pass the server sent back.
+  const issued = issue?.issued && (s?.passes.find((p) => p.id === issue.issued?.pass.id) ?? issue.issued.pass);
   return (
     <Modal open={!!issue} onClose={closeIssue} aria-labelledby="issue-title">
       {issue && s && (issued && issue.issued
-        ? <Issued p={issued} secret={issue.issued.secret} now={s.now} prefix={passPrefix(s.teamId, slugOf(s.folders, issued.folder))} />
+        ? <Issued p={issued} secret={issue.issued.secret} bucket={issue.issued.bucket} now={s.now} prefix={passPrefix(s.teamId, slugOf(s.folders, issued.folder))} />
         : <IssueForm key={issue.key} folder={issue.folder} folders={s.folders} />)}
     </Modal>
   );
@@ -32,17 +33,22 @@ function CloseButton() {
 }
 
 function IssueForm({ folder, folders }: { folder: string; folders: Folder[] }) {
-  function submit(e: FormEvent<HTMLFormElement>) {
+  const [busy, setBusy] = useState(false);
+  async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
+    // One click, one key.
+    if (busy) return;
     const form = e.currentTarget;
     const fd = new FormData(form);
-    const ok = issuePass({
+    setBusy(true);
+    const ok = await issuePass({
       agent: String(fd.get("agent") ?? ""),
       folder: String(fd.get("folder")),
       access: String(fd.get("access")),
       duration: String(fd.get("duration")),
       runner: String(fd.get("runner") ?? ""),
     });
+    setBusy(false);
     if (!ok && !String(fd.get("agent") ?? "").trim()) form.querySelector<HTMLInputElement>("[name=agent]")?.focus();
   }
 
@@ -92,16 +98,32 @@ function IssueForm({ folder, folders }: { folder: string; folders: Folder[] }) {
         </label>
         <div className="dlg-foot">
           <button type="button" className="btn ghost" onClick={closeIssue}>Cancel</button>
-          <button className="btn primary" type="submit"><IdCard className="ic" aria-hidden />Issue pass</button>
+          <button className="btn primary" type="submit" disabled={busy}>
+            <IdCard className="ic" aria-hidden />{busy ? "Issuing…" : "Issue pass"}
+          </button>
         </div>
       </form>
     </>
   );
 }
 
-function Issued({ p, secret, now, prefix }: { p: Pass; secret: string; now: number; prefix: string }) {
+/**
+ * The key only works under its prefix, and a list without it comes back 403 "not entitled".
+ * The MCP server has no setting for a default bucket or prefix, so the agent is told in words.
+ */
+function firstMessage(p: Pass, bucket: string, prefix: string) {
+  return [
+    `You have a Lobby pass for the Backblaze B2 bucket ${bucket}, folder prefix ${prefix}.`,
+    `${ACCESS[p.access].says.replace("this folder", "that folder")} Nothing outside it.`,
+    `Always use bucket ${bucket} and pass prefix "${prefix}" when you list files, and keep every file name under that prefix.`,
+    `A 403 "not entitled" means the prefix was missing or wrong, not that the key lacks a capability.`,
+  ].join("\n");
+}
+
+function Issued({ p, secret, bucket, now, prefix }: { p: Pass; secret: string; bucket: string; now: number; prefix: string }) {
   const name = `lobby-${prefix.split("/").at(-2)}`;
   const claude = `claude mcp add ${name} \\\n  -e B2_APPLICATION_KEY_ID=${p.keyId} \\\n  -e B2_APPLICATION_KEY=${secret} \\\n  -- npx -y @backblaze-labs/b2-mcp`;
+  const message = firstMessage(p, bucket, prefix);
   const json = JSON.stringify(
     { mcpServers: { [name]: { command: "npx", args: ["-y", "@backblaze-labs/b2-mcp"], env: { B2_APPLICATION_KEY_ID: p.keyId, B2_APPLICATION_KEY: secret } } } },
     null, 2,
@@ -125,6 +147,7 @@ function Issued({ p, secret, now, prefix }: { p: Pass; secret: string; now: numb
             </div>
             <dl className="kv">
               <dt>B2 key ID</dt><dd><code>{p.keyId}</code></dd>
+              <dt>Bucket</dt><dd><code>{bucket}</code></dd>
               <dt>Key prefix</dt><dd><code>{prefix}</code></dd>
             </dl>
           </div>
@@ -136,6 +159,10 @@ function Issued({ p, secret, now, prefix }: { p: Pass; secret: string; now: numb
         <h5>JetBrains Air or any MCP client</h5>
         <div className="code">{json}
           <button className="iconbtn" aria-label="Copy JSON" onClick={() => copyText(json)}><Copy className="ic" aria-hidden /></button>
+        </div>
+        <h5>First message for the agent</h5>
+        <div className="code">{message}
+          <button className="iconbtn" aria-label="Copy first message" onClick={() => copyText(message)}><Copy className="ic" aria-hidden /></button>
         </div>
         <div className="dlg-foot"><button className="btn primary" onClick={closeIssue}>Done</button></div>
       </div>

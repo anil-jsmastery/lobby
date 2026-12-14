@@ -8,9 +8,11 @@
 
 import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNode } from "react";
 import SparkMD5 from "spark-md5";
-import { finishUpload, getDownloadLink, hideFile as hideOnServer, restoreFile as restoreOnServer, startUpload } from "@/lib/actions";
+import {
+  finishUpload, getDownloadLink, hideFile as hideOnServer, issuePass as issueOnServer, restoreFile as restoreOnServer, startUpload,
+} from "@/lib/actions";
 import { PLANS, type PlanId } from "@/lib/fake/data";
-import type { TeamData } from "@/lib/types";
+import type { Pass, TeamData } from "@/lib/types";
 
 export type LogFilter = "all" | "denied" | "files" | "passes";
 
@@ -20,7 +22,8 @@ export type UiState = {
   folder: string | null;
   showHidden: boolean;
   logFilter: LogFilter;
-  issue: null | { key: number; folder: string; issued?: { passId: string; secret: string } };
+  /** `issued.secret` lives only here, until the dialog closes. */
+  issue: null | { key: number; folder: string; issued?: { pass: Pass; secret: string; bucket: string } };
   openPassId: string | null;
   /** The New folder dialog, keyed so each opening starts empty. */
   newFolder: number | null;
@@ -205,7 +208,7 @@ export async function restoreFile(id: string) {
   }
 }
 
-// The delete drill and passes come next. Until then, these say so instead of pretending.
+// The delete drill and voiding come next. Until then, these say so instead of pretending.
 const STORAGE_SOON = "This isn't built yet.";
 export const runDrill = () => toast(`The delete drill: ${STORAGE_SOON}`);
 
@@ -217,14 +220,26 @@ export const closePass = () => set((s) => (s.openPassId ? { openPassId: null } :
 
 export type IssueInput = { agent: string; folder: string; access: string; duration: string; runner: string };
 
-/** Returns false when the pass wasn't issued. */
-export function issuePass(input: IssueInput): boolean {
+/** Makes the pass on the server. Resolves false when it wasn't issued. */
+export async function issuePass(input: IssueInput): Promise<boolean> {
   if (!input.agent.trim()) {
     toast("Give the agent a name so you can spot it in the logbook.");
     return false;
   }
-  toast(`Passes: ${STORAGE_SOON}`);
-  return false;
+  const key = get().issue?.key;
+  try {
+    const r = await issueOnServer({ ...input, folderId: input.folder });
+    if (!r.ok) {
+      toast(r.error);
+      return false;
+    }
+    // Show the secret only if the same dialog is still open.
+    set((s) => (s.issue && s.issue.key === key ? { issue: { ...s.issue, issued: { pass: r.pass, secret: r.secret, bucket: r.bucket } } } : {}));
+    return true;
+  } catch {
+    toast("Couldn't issue the pass. Try again.");
+    return false;
+  }
 }
 
 export const voidPass: (id: string) => void = () => toast(`Voiding passes: ${STORAGE_SOON}`);

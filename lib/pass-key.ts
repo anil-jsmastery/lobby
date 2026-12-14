@@ -2,7 +2,7 @@
 // The server key has writeKeys, so it could create a key with any capability, including
 // bypassGovernance. Capabilities therefore come only from ACCESS in lib/pass-rules.ts.
 import { randomBytes } from "node:crypto";
-import { B2Client, bucketId as toBucketId } from "@backblaze-labs/b2-sdk";
+import { applicationKeyId, B2Client, bucketId as toBucketId } from "@backblaze-labs/b2-sdk";
 import { ACCESS, passPrefix, type Access } from "@/lib/pass-rules";
 
 const MAX_DURATION_SECONDS = 999 * 24 * 60 * 60; // Backblaze: less than 1000 days
@@ -28,20 +28,21 @@ export function b2Server(): Promise<B2Client> {
  * Creates a pass key: our bucket only, the folder's path only, for a set time.
  * Returns the secret once. The caller shows it and must never store or log it.
  */
-export async function createPassKey(options: {
-  team: string;
-  folder: string;
-  access: Access;
-  durationSeconds: number;
-}): Promise<{ keyId: string; keyName: string; secret: string; expiresAt: Date }> {
+export async function createPassKey(
+  options: { team: string; folder: string; access: Access; durationSeconds: number },
+  /** Tests pass a client on the B2 simulator. */
+  client?: B2Client,
+): Promise<{ keyId: string; keyName: string; secret: string; expiresAt: Date }> {
   const { team, folder, access, durationSeconds } = options;
+  // `access` can come from a form: anything that isn't a key of ACCESS gets no key at all.
+  if (!Object.hasOwn(ACCESS, access)) throw new Error("Unknown pass access");
   const bucketId = process.env.B2_BUCKET_ID;
   if (!bucketId) throw new Error("Missing B2_BUCKET_ID");
   if (!Number.isInteger(durationSeconds) || durationSeconds < 1 || durationSeconds > MAX_DURATION_SECONDS) {
     throw new Error("Pass duration must be a whole number of seconds, from 1 second to 999 days");
   }
 
-  const client = await b2Server();
+  client ??= await b2Server();
   const key = await client.createKey({
     keyName: `lobby-pass-${randomBytes(8).toString("hex")}`,
     capabilities: ACCESS[access].caps,
@@ -56,4 +57,10 @@ export async function createPassKey(options: {
     secret: key.applicationKey,
     expiresAt: new Date(key.expirationTimestamp ?? Date.now() + durationSeconds * 1000),
   };
+}
+
+/** Deletes a pass key in Backblaze. */
+export async function deletePassKey(keyId: string, client?: B2Client): Promise<void> {
+  client ??= await b2Server();
+  await client.deleteKey(applicationKeyId(keyId));
 }
