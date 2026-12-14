@@ -10,6 +10,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNod
 import SparkMD5 from "spark-md5";
 import {
   finishUpload, getDownloadLink, hideFile as hideOnServer, issuePass as issueOnServer, restoreFile as restoreOnServer, startUpload,
+  voidPass as voidOnServer,
 } from "@/lib/actions";
 import { PLANS, type PlanId } from "@/lib/fake/data";
 import type { Pass, TeamData } from "@/lib/types";
@@ -25,6 +26,8 @@ export type UiState = {
   /** `issued.secret` lives only here, until the dialog closes. */
   issue: null | { key: number; folder: string; issued?: { pass: Pass; secret: string; bucket: string } };
   openPassId: string | null;
+  /** The pass whose Void is waiting for a confirm. */
+  voidingId: string | null;
   /** The New folder dialog, keyed so each opening starts empty. */
   newFolder: number | null;
   toast: null | { key: number; msg: string };
@@ -61,7 +64,7 @@ let initialCache: UiState | null = null;
 function initial(now: number): UiState {
   if (initialCache?.now !== now) {
     initialCache = {
-      now, folder: null, showHidden: false, logFilter: "all", issue: null, openPassId: null,
+      now, folder: null, showHidden: false, logFilter: "all", issue: null, openPassId: null, voidingId: null,
       newFolder: null, toast: null, plan: "team", quotaGB: 1000,
     };
   }
@@ -208,7 +211,7 @@ export async function restoreFile(id: string) {
   }
 }
 
-// The delete drill and voiding come next. Until then, these say so instead of pretending.
+// The delete drill comes next. Until then, it says so instead of pretending.
 const STORAGE_SOON = "This isn't built yet.";
 export const runDrill = () => toast(`The delete drill: ${STORAGE_SOON}`);
 
@@ -242,7 +245,20 @@ export async function issuePass(input: IssueInput): Promise<boolean> {
   }
 }
 
-export const voidPass: (id: string) => void = () => toast(`Voiding passes: ${STORAGE_SOON}`);
+/** Void asks first. */
+export const voidPass = (id: string) => set(() => ({ voidingId: id }));
+export const cancelVoid = () => set((s) => (s.voidingId ? { voidingId: null } : {}));
+
+/** After the confirm: the server deletes the key in Backblaze, then marks the pass voided. */
+export async function confirmVoid(id: string) {
+  try {
+    const r = await voidOnServer(id);
+    toast(r.ok ? r.message : r.error);
+  } catch {
+    toast("Couldn't void the pass. It's still active. Try again.");
+  }
+  set((s) => (s.voidingId === id ? { voidingId: null } : {}));
+}
 
 /* logbook */
 export const setLogFilter = (f: LogFilter) => set(() => ({ logFilter: f }));

@@ -3,7 +3,7 @@
 import { beforeEach, describe, expect, it } from "vitest";
 import { B2Client, BucketType } from "@backblaze-labs/b2-sdk";
 import { B2Simulator } from "@backblaze-labs/b2-sdk/simulator";
-import { createPassKey } from "@/lib/pass-key";
+import { createPassKey, deletePassKey } from "@/lib/pass-key";
 import { ACCESS, type Access } from "@/lib/pass-rules";
 
 // The pass rules in CLAUDE.md, written out again so a change to ACCESS fails here.
@@ -62,4 +62,27 @@ describe("pass keys never get deleteFiles", () => {
       expect((await server.listKeys()).keys.length).toBe(before);
     },
   );
+});
+
+describe("void deletes the pass key", () => {
+  it("removes the key, so the agent can't sign in with it", async () => {
+    const key = await issue("look_add");
+    await deletePassKey(key.keyId, server);
+
+    expect((await server.listKeys()).keys.map((k) => k.applicationKeyId)).not.toContain(key.keyId);
+    const agent = new B2Client({ applicationKeyId: key.keyId, applicationKey: key.secret, transport: sim.transport() });
+    await expect(agent.authorize()).rejects.toThrow();
+  });
+
+  it("a key that's already gone counts as deleted", async () => {
+    const key = await issue("look");
+    await deletePassKey(key.keyId, server);
+    await expect(deletePassKey(key.keyId, server)).resolves.toBeUndefined();
+  });
+
+  it("leaves other keys alone", async () => {
+    const [a, b] = [await issue("look"), await issue("look")];
+    await deletePassKey(a.keyId, server);
+    expect((await server.listKeys()).keys.map((k) => k.applicationKeyId)).toContain(b.keyId);
+  });
 });

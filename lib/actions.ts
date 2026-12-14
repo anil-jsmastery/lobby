@@ -2,13 +2,13 @@
 
 import { refresh } from "next/cache";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { and, eq } from "drizzle-orm";
+import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events, files, folders, passes } from "@/lib/db/schema";
 import {
   downloadLink, hideObject, MAX_UPLOAD_BYTES, objectKey, restoreObject, safeContentType, storedSize, uploadLink,
 } from "@/lib/storage";
-import { formatBytes } from "@/lib/format";
+import { formatBytes, mask } from "@/lib/format";
 import { ensureTeam } from "@/lib/team-data";
 import { DURATIONS, HIDDEN_KEEP_DAYS, RUNNERS, type Pass } from "@/lib/types";
 import { ACCESS, type Access } from "@/lib/pass-rules";
@@ -305,4 +305,50 @@ export async function issuePass(input: {
       issuedAt: issuedAt.getTime(), expiresAt: key.expiresAt.getTime(), status: "active", keyId: key.keyId, runner,
     },
   };
+}
+
+export type VoidPassResult = { ok: true; message: string } | { ok: false; error: string };
+
+/**
+ * Team admins only. Deletes the pass's Backblaze key first, then marks the pass voided
+ * and logs it. If the key can't be deleted, the pass stays active and says so.
+ */
+export async function voidPass(passId: string): Promise<VoidPassResult> {
+  const { orgId, has } = await auth();
+  if (!orgId) return { ok: false, error: "Pick a team first." };
+  if (!has(PASS_ADMIN)) return { ok: false, error: "Only a team admin can void passes." };
+  const id = String(passId ?? "");
+  if (!isUuid(id)) return { ok: false, error: "That pass isn't in this team." };
+
+  const [pass] = await db
+    .select({ id: passes.id, agent: passes.agent, keyId: passes.keyId, expiresAt: passes.expiresAt, voidedAt: passes.voidedAt })
+    .from(passes)
+    .where(and(eq(passes.id, id), eq(passes.teamId, orgId)));
+  if (!pass) return { ok: false, error: "That pass isn't in this team." };
+  if (pass.voidedAt) return { ok: true, message: "Already voided." };
+  if (pass.expiresAt.getTime() <= Date.now()) return { ok: false, error: "This pass has already expired." };
+
+  await deletePassKey(pass.keyId);
+  const by = await signedInName();
+  await db.transaction(async (tx) => {
+    // Two admins voiding at once: only the first one marks it and logs it.
+    const [voided] = await tx
+      .update(passes)
+      .set({ voidedAt: new Date(), voidedByName: by })
+      .where(and(eq(passes.id, pass.id), isNull(passes.voidedAt)))
+      .returning({ id: passes.id });
+    if (!voided) return;
+    await tx.insert(events).values({
+      teamId: orgId,
+      actorType: "person",
+      actorName: by,
+      kind: "pass-voided",
+      text: `Voided the pass for ${pass.agent}.`,
+      detail: `Backblaze B2 key ${mask(pass.keyId)} deleted.`,
+      passId: pass.id,
+    });
+  });
+
+  refresh();
+  return { ok: true, message: `Pass voided. ${pass.agent} is locked out.` };
 }
