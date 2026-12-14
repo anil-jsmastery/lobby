@@ -38,7 +38,7 @@ export const files = pgTable(
     passId: uuid("pass_id").references(() => passes.id, { onDelete: "set null" }),
     addedAt: at("added_at").notNull().defaultNow(),
     hiddenAt: at("hidden_at"),
-    /** Backblaze's file ID for the current version, so an event for a version we already know is skipped. */
+    /** Backblaze's file ID for the current version, so the folder sync can tell a new version from one we know. */
     versionId: text("version_id"),
   },
   // One row per name in a folder, as in the bucket: uploading the same name again replaces it.
@@ -92,15 +92,9 @@ export const events = pgTable(
   (t) => [index("events_team_at").on(t.teamId, t.at)],
 );
 
-/** Backblaze event IDs already handled. Deliveries can repeat, so each is applied once. */
-export const bucketEvents = pgTable("bucket_events", {
-  eventId: text("event_id").primaryKey(),
-  receivedAt: at("received_at").notNull().defaultNow(),
-});
-
 /**
- * An upload a person started in Lobby, until it lands. Backblaze's event doesn't say who
- * wrote a file, so this is how an upload is told apart from an agent's.
+ * An upload a person started in Lobby, until it lands. Backblaze doesn't say which key wrote
+ * a file, so this is how the folder sync tells a person's upload from an agent's.
  */
 export const pendingUploads = pgTable("pending_uploads", {
   objectKey: text("object_key").primaryKey(),

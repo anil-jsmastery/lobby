@@ -66,9 +66,27 @@ async function ourBucket() {
 export type Stored = { fileId: string; size: number };
 
 /** The current version Backblaze actually stored, or null if the file is hidden or isn't there. */
-export async function currentVersion(key: string): Promise<Stored | null> {
+export async function currentVersion(key: string): Promise<(Stored & { uploadedAt: number }) | null> {
   const info = await (await ourBucket()).getFileInfoByName(key);
-  return info ? { fileId: String(info.fileId), size: info.contentLength } : null;
+  return info ? { fileId: String(info.fileId), size: info.contentLength, uploadedAt: info.uploadTimestamp } : null;
+}
+
+/** Every visible file under a prefix, by name in the bucket. One listing, with the server key. */
+export async function listVisible(prefix: string): Promise<Map<string, Stored>> {
+  const found = new Map<string, Stored>();
+  for await (const f of (await ourBucket()).paginateFileNames({ prefix })) {
+    if (f.action === "upload" || f.action === "copy") found.set(f.fileName, { fileId: String(f.fileId), size: f.contentLength });
+  }
+  return found;
+}
+
+/** A file's newest version of any kind (a hide marker included), or null if none is left. */
+export async function newestVersion(key: string): Promise<{ action: string; uploadedAt: number } | null> {
+  for await (const v of (await ourBucket()).paginateFileVersions({ prefix: key })) {
+    // Newest first; names that only start with `key` sort after it.
+    return v.fileName === key ? { action: v.action, uploadedAt: v.uploadTimestamp } : null;
+  }
+  return null;
 }
 
 /** Hides a file with Backblaze's hide marker. Every version stays until the 30-day lifecycle rule removes it. */

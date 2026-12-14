@@ -2,9 +2,8 @@ import { clerkMiddleware, createRouteMatcher } from "@clerk/nextjs/server";
 import { NextResponse } from "next/server";
 import { SIGN_IN, SIGN_UP, WELCOME } from "@/lib/clerk-urls";
 
-// The landing page, sign-in, sign-up and the no-team step are open, and so is Backblaze's
-// webhook, which checks its own signature. Everything else needs a team.
-const isPublic = createRouteMatcher(["/", `${SIGN_IN}(.*)`, `${SIGN_UP}(.*)`, WELCOME, "/api/b2/events"]);
+// The landing page, sign-in, sign-up and the no-team step are open. Everything else needs a team.
+const isPublic = createRouteMatcher(["/", `${SIGN_IN}(.*)`, `${SIGN_UP}(.*)`, WELCOME]);
 
 export default clerkMiddleware(
   async (auth, req) => {

@@ -9,7 +9,7 @@ import {
   currentVersion, downloadLink, hideObject, LINK_SECONDS, MAX_UPLOAD_BYTES, objectKey, restoreObject, safeContentType,
   uploadLink,
 } from "@/lib/storage";
-import { lockObject } from "@/lib/bucket-events";
+import { lockObject, syncFolder as syncWithBackblaze } from "@/lib/folder-sync";
 import { formatBytes, mask } from "@/lib/format";
 import { ensureTeam } from "@/lib/team-data";
 import { DURATIONS, HIDDEN_KEEP_DAYS, RUNNERS, type Pass } from "@/lib/types";
@@ -81,6 +81,18 @@ async function teamFolder(teamId: string, folderId: string) {
   return folder ?? null;
 }
 
+/**
+ * Any member, when they open a folder: brings it in line with Backblaze, so files agents
+ * added or hid show up and are logged. Only the open folder, to keep it quick.
+ */
+export async function syncFolder(folderId: string): Promise<void> {
+  const { orgId } = await auth();
+  if (!orgId) return;
+  const folder = await teamFolder(orgId, String(folderId ?? ""));
+  if (!folder) return;
+  if (await syncWithBackblaze(orgId, folder)) refresh();
+}
+
 export type StartUploadResult =
   | { ok: true; url: string; contentType: string; name: string }
   | { ok: false; error: string };
@@ -134,7 +146,7 @@ export async function finishUpload(input: { folderId: string; name: string }): P
   const by = await signedInName();
 
   await db.transaction(async (tx) => {
-    // Backblaze's event for this upload may land first. Whichever records the version logs it.
+    // A folder sync may find this upload first. Whichever records the version logs it.
     await lockObject(tx, key);
     await tx.delete(pendingUploads).where(eq(pendingUploads.objectKey, key));
     const [known] = await tx
@@ -200,7 +212,7 @@ export async function hideFile(fileId: string): Promise<FileActionResult> {
   if (file.hiddenAt) return { ok: true, message: "Already hidden." };
 
   const by = await signedInName();
-  // The row stays locked while Backblaze hides the file, so the hide's event waits and then sees it done.
+  // The row stays locked while Backblaze hides the file, so a folder sync waits and then sees it done.
   await db.transaction(async (tx) => {
     const [mine] = await tx
       .update(files)
@@ -233,7 +245,7 @@ export async function restoreFile(fileId: string): Promise<FileActionResult> {
   if (!file.hiddenAt) return { ok: true, message: "Already restored." };
 
   const by = await signedInName();
-  // As with hide: the row stays locked while Backblaze restores, so the restore's events see it done.
+  // As with hide: the row stays locked while Backblaze restores, so a folder sync sees it done.
   const restored = await db.transaction(async (tx) => {
     const [row] = await tx.select({ hiddenAt: files.hiddenAt }).from(files).where(eq(files.id, file.id)).for("update");
     if (!row?.hiddenAt) return true;

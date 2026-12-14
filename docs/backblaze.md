@@ -5,7 +5,8 @@ Read from backblaze.com/docs, /apidocs and backblaze-labs on 2026-12-11. "Check"
 ## Decisions (2026-12-11)
 - The pass rules in CLAUDE.md stay as they are. Look & add keeps `writeFiles`, including hide and overwrite.
 - Hiding counts as not deleting. Hidden files are kept 30 days so a team member can restore them, and the UI says so. Any team member can hide and restore, like the trash in any drive; only pass actions are admin-only.
-- Hides an agent makes through the MCP server don't show in the drive until event notifications arrive (step 10).
+- Files an agent adds or hides through the MCP server show in the drive and logbook the next time someone opens that folder (folder sync, below).
+- Event notifications are dropped (2026-12-14): Backblaze Support has to enable them per account, and viewers shouldn't have to ask.
 - Step 8 tests whether `s3_delete_object` works with only `writeFiles`, and whether the MCP needs `listAllBucketNames` for a Look pass. Step 9 tested Void: it is instant (see Application keys).
 
 ## SDK: `@backblaze-labs/b2-sdk`
@@ -80,21 +81,13 @@ Never granted: `deleteFiles` (`b2_delete_file_version`, permanent), `shareFiles`
 - Tested: B2 accepts `s3_put` (the SDK's `CORS_ALLOWED_OPERATIONS`: `s3_get`, `s3_put`, `s3_head`, `s3_delete`, plus `b2_*`; `s3_post` is rejected).
 - Check: how long CORS changes take to apply, and the headers a presigned PUT preflight needs (likely `content-type`; expose `ETag`).
 
-## Event notifications
-Read from backblaze.com/docs and /apidocs on 2026-12-14. The docs contradict each other in places; those are Checks.
-
-- Rules: `bucket.setNotificationRules([...])` **replaces every rule on the bucket**, so read them first and keep the others. Needs `writeBucketNotifications` (`readBucketNotifications` to read). Max 25 rules per bucket.
-- Rule name: 6–63 letters, digits and `-`, not starting with `b2-`, unique in the bucket. Ours: `lobby-file-events`, prefix `teams/`.
-- URL: must be `https://` and not a Backblaze host. Ours: `https://$RAILWAY_PUBLIC_DOMAIN/api/b2/events`, set by `instrumentation.ts` when the server starts (`ensureBucketRule` in `lib/bucket-rule.ts`, which does nothing if the rule is already right).
-- Signing secret: optional, exactly 32 alphanumeric characters; without it deliveries are unsigned. Ours is worked out from `B2_SERVER_KEY` (HMAC, 32 hex characters), so there's no extra env var.
-- Event types: wildcard `*` only in the last part. One rule can mix categories, but the same type can't appear twice in a rule (`event_type_overlap`) or in two rules with overlapping prefixes (`prefix_overlap`). We ask for `b2:ObjectCreated:*` (Upload, MultipartUpload, Copy, Replica, MultipartReplica), `b2:HideMarkerCreated:*` and `b2:ObjectDeleted:*` (Delete, LifecycleRule).
-- Check: the docs name the hide event `b2:HideMarkerCreated:Hide`; the SDK's `EventType` says `b2:ObjectCreated:Hide`. We accept both. Which one the API accepts shows when the rule is set.
-- Delivery: at-least-once, so dedupe on `eventId` (table `bucket_events`). Backblaze times out after 3 seconds and retries if it doesn't get a 200. Retry count and backoff aren't stated. A rule can be suspended "based on operational policies"; a suspended rule can only be deleted and added again. Each delivery is a Class D transaction.
-- `maxEventsPerBatch` is 1–50, default 1. Iterate `events[]` anyway.
-- Headers: `X-Bz-Event-Notification-Signature: v1=<hex HMAC-SHA256 of the raw body>`, `User-Agent: B2/EventNotifications`. No timestamp header.
-- Payload fields: `accountId`, `bucketId`, `bucketName`, `eventId`, `eventTimestamp` (ms), `eventType`, `eventVersion`, `matchedRuleName`, `objectName`, `objectSize` (0 for hide markers), `objectVersionId`.
-- The event doesn't say which key wrote the file. Lobby tells them apart: a person's upload is recorded in `pending_uploads` when its link is made; any other write in a folder is put down to the agent whose Look & add pass covered it then; deletes can only come from our server key, the lifecycle rule, or someone in Backblaze directly.
-- Lobby's own hide and restore keep the file's row locked while they call Backblaze, so their events wait and then find nothing to do.
-- Test events (`b2:TestEvent`): the docs describe the web console's "Test Rule" button. Not stated whether setting a rule through the API sends one.
-- Check: test event signing: one doc says the rule's secret, another says a dummy key. The webhook logs either way ("received and verified" or "turned away … (a test event)").
-- Check: the docs say to "contact the Support team to request access" to event notifications. Setting the rule fails if the account doesn't have it.
+## Folder sync (instead of event notifications)
+- Opening a folder in the drive calls `syncFolder` (`lib/actions.ts` → `lib/folder-sync.ts`). It lists only that folder's prefix with the server key (`paginateFileNames`, visible files only) and reads the folder's rows, then fixes each file that differs. A folder that matches costs one listing and one query.
+- Each differing file is handled in its own transaction under `lockObject` (an advisory lock on the file's name) plus its row lock, and Backblaze is read again after the lock is taken. Lobby's upload (`finishUpload`) takes the same advisory lock; hide and restore hold the row lock while they call Backblaze. So a change is logged once, whether Lobby or a sync, or two syncs at once, see it first.
+- A version we don't know (no row, or a different `version_id`): added, credited to the person in `pending_uploads` if they started that upload in Lobby, otherwise to the agent whose Look & add pass covered the folder at the file's `uploadTimestamp` (all of them if several, "Outside Lobby" if none).
+- A known version visible again after we marked it hidden: restored in Backblaze directly ("Outside Lobby").
+- A visible row missing from the listing: marked hidden. If the newest version is a hide marker, the entry is "hidden", credited to the pass that covered the folder at the marker's time. With no hide marker its versions were deleted (agents can't), logged as "deleted" by "Outside Lobby".
+- Rows saved before `version_id` existed get it filled in on their first sync, without a logbook entry (one extra Backblaze read per such file, once).
+- `listFileNames` returns `upload` and `folder` rows; the sync keeps `upload` and `copy`.
+- Changes appear the next time someone opens the folder, not live. Team screens re-read the database every 10 seconds, so others see a sync's result.
+- Check: how slow the listing gets for a folder with thousands of files.
