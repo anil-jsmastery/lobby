@@ -1,9 +1,9 @@
 import "server-only";
-import { and, count, desc, eq, isNull, sum } from "drizzle-orm";
+import { and, count, desc, eq, gt, isNull, or, sum } from "drizzle-orm";
 import { db } from "@/lib/db";
 import { events, files, folders, passes, teams } from "@/lib/db/schema";
 import { formatBytes, fileType } from "@/lib/format";
-import type { TeamData } from "@/lib/types";
+import { DAY, HIDDEN_KEEP_DAYS, type TeamData } from "@/lib/types";
 
 /** How many logbook entries a screen loads. */
 const LOG_LIMIT = 200;
@@ -23,6 +23,8 @@ export async function ensureTeam(teamId: string) {
 export async function loadTeam(teamId: string, now: number): Promise<TeamData> {
   await ensureTeam(teamId);
   const visible = and(eq(files.teamId, teamId), isNull(files.hiddenAt));
+  // Backblaze removes hidden files after 30 days, so older hidden rows aren't shown or restorable.
+  const kept = or(isNull(files.hiddenAt), gt(files.hiddenAt, new Date(now - HIDDEN_KEEP_DAYS * DAY)));
 
   const [folderRows, fileRows, passRows, eventRows, [used]] = await Promise.all([
     db
@@ -32,7 +34,7 @@ export async function loadTeam(teamId: string, now: number): Promise<TeamData> {
       .where(eq(folders.teamId, teamId))
       .groupBy(folders.id)
       .orderBy(folders.createdAt),
-    db.select().from(files).where(eq(files.teamId, teamId)),
+    db.select().from(files).where(and(eq(files.teamId, teamId), kept)),
     db
       .select({ pass: passes, folderName: folders.name })
       .from(passes)

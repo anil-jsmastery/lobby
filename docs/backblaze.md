@@ -4,7 +4,8 @@ Read from backblaze.com/docs, /apidocs and backblaze-labs on 2026-12-11. "Check"
 
 ## Decisions (2026-12-11)
 - The pass rules in CLAUDE.md stay as they are. Look & add keeps `writeFiles`, including hide and overwrite.
-- Hiding counts as not deleting. Hidden files are kept 30 days so a team admin can restore them, and the UI says so.
+- Hiding counts as not deleting. Hidden files are kept 30 days so a team member can restore them, and the UI says so. Any team member can hide and restore, like the trash in any drive; only pass actions are admin-only.
+- Hides an agent makes through the MCP server don't show in the drive until event notifications arrive (step 10).
 - Step 8 tests whether `s3_delete_object` works with only `writeFiles`, and whether the MCP needs `listAllBucketNames` for a Look pass. Step 9 tests whether Void is instant.
 
 ## SDK: `@backblaze-labs/b2-sdk`
@@ -58,6 +59,8 @@ Never granted: `deleteFiles` (`b2_delete_file_version`, permanent), `shareFiles`
 - Object Lock: can be enabled on an existing bucket but never turned off. Governance mode can be overridden with `bypassGovernance`; compliance mode can't be shortened. Retention is 1–3000 days. Locked versions can't be deleted (401 `access_denied`).
 - Check: the docs say default bucket retention needs Object Lock "when you create a bucket", which contradicts enabling it later.
 - Check: whether a locked file can still be hidden. Object Lock is not shown to block hiding.
+- Restore (`restoreObject` in `lib/storage.ts`): delete the hide marker(s) above the newest real version. If Backblaze answers `access_denied` (a locked hide marker), copy that version back with `b2_copy_file` as the new current one instead. If no real version is left, the lifecycle rule has removed it and it can't be restored.
+- Check: whether a hide marker gets the bucket's default retention (which would make the copy fallback the normal path), and whether `b2_copy_file` with Object Lock needs anything an upload doesn't.
 
 ## Presigned links and CORS
 - `/s3`: `presignS3GetObjectUrl({ ...creds, bucketName, fileName, expiresIn })` and `presignS3PutObjectUrl({ ..., contentType, expiresIn })`. They sign locally on the server, and the browser gets only the URL. Region comes from `s3.<region>.backblazeb2.com`.

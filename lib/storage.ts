@@ -1,6 +1,7 @@
 // Short-lived presigned links between the browser and our bucket. Signed here
 // with the lobby-server key; the browser only ever gets the link.
 import "server-only";
+import { AccessDeniedError, type fileId } from "@backblaze-labs/b2-sdk";
 import { presignS3GetObjectUrl, presignS3PutObjectUrl } from "@backblaze-labs/b2-sdk/s3";
 import { b2Server } from "@/lib/pass-key";
 import { passPrefix } from "@/lib/pass-rules";
@@ -52,11 +53,56 @@ export async function downloadLink(key: string, name: string) {
   });
 }
 
-/** The size Backblaze actually stored, or null if the file isn't there. */
-export async function storedSize(key: string): Promise<number | null> {
+type FileId = ReturnType<typeof fileId>;
+
+async function ourBucket() {
   const { client, bucketName } = await signing();
   const bucket = await client.getBucket(bucketName);
   if (!bucket) throw new Error(`Bucket ${bucketName} not found`);
-  const info = await bucket.getFileInfoByName(key);
+  return bucket;
+}
+
+/** The size Backblaze actually stored, or null if the file isn't there. */
+export async function storedSize(key: string): Promise<number | null> {
+  const info = await (await ourBucket()).getFileInfoByName(key);
   return info ? info.contentLength : null;
+}
+
+/** Hides a file with Backblaze's hide marker. Every version stays until the 30-day lifecycle rule removes it. */
+export async function hideObject(key: string) {
+  await (await ourBucket()).hideFile(key);
+}
+
+/**
+ * Brings a hidden file back and returns its size, or null when no real version is
+ * left (the lifecycle rule removed it). Deletes the hide marker with the server key;
+ * if Object Lock refuses that, copies the last real version back as the current one.
+ */
+export async function restoreObject(key: string): Promise<number | null> {
+  const bucket = await ourBucket();
+
+  // Newest first. Names that only start with `key` sort after it, so stop at the first one.
+  const markers: { fileId: FileId }[] = [];
+  let real: { fileId: FileId; size: number } | null = null;
+  for await (const v of bucket.paginateFileVersions({ prefix: key })) {
+    if (v.fileName !== key) break;
+    if (v.action === "hide") {
+      if (!real) markers.push({ fileId: v.fileId });
+      continue;
+    }
+    if (v.action === "upload" || v.action === "copy") {
+      real = { fileId: v.fileId, size: v.contentLength };
+      break;
+    }
+  }
+  if (!real) return null;
+
+  try {
+    // Newest marker first; if that one is locked, none come off and we copy instead.
+    for (const m of markers) await bucket.deleteFileVersion(key, m.fileId);
+  } catch (error) {
+    if (!(error instanceof AccessDeniedError)) throw error;
+    await bucket.copyFile({ sourceFileId: real.fileId, fileName: key });
+  }
+  return real.size;
 }

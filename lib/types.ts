@@ -5,6 +5,9 @@ export const MIN = 60e3;
 export const HR = 60 * MIN;
 export const DAY = 24 * HR;
 
+/** Backblaze removes a hidden file this many days after it was hidden (the bucket's lifecycle rule). */
+export const HIDDEN_KEEP_DAYS = 30;
+
 export type Actor = { type: "person" | "agent" | "system"; name: string };
 export type FileType = "pdf" | "doc" | "sheet" | "image" | "archive";
 

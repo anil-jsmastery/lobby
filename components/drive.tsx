@@ -5,7 +5,7 @@ import {
   Bot, ChevronRight, Download, Eye, EyeOff, File, FileArchive, FileSpreadsheet, FileText,
   Folder, FolderPlus, IdCard, Image as ImageIcon, Link as LinkIcon, Plus, RotateCcw, Upload,
 } from "lucide-react";
-import type { DriveFile, FileType } from "@/lib/types";
+import { HIDDEN_KEEP_DAYS, type DriveFile, type FileType } from "@/lib/types";
 import { ago, formatBytes, formatQuota } from "@/lib/format";
 import {
   downloadFile, hideFile, openIssue, openNewFolder, openPass, restoreFile, selectFolder, setShowHidden, toast, uploadFile, useLobby,
@@ -90,6 +90,9 @@ export function Drive() {
           <tbody>
             {files.length ? files.map((f) => <FileRow key={f.id} f={f} now={s.now} />) : (
               <tr><td colSpan={5} className="empty">{name} is empty. Upload a file, or give an agent a Look &amp; add pass.</td></tr>
+            )}
+            {s.showHidden && hiddenCount > 0 && (
+              <tr><td colSpan={5} className="hidden-note">Hidden files are removed for good {HIDDEN_KEEP_DAYS} days after they&apos;re hidden. Restore one before then to keep it.</td></tr>
             )}
           </tbody>
         </table>
