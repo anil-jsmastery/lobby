@@ -62,10 +62,13 @@ async function ourBucket() {
   return bucket;
 }
 
-/** The size Backblaze actually stored, or null if the file isn't there. */
-export async function storedSize(key: string): Promise<number | null> {
+/** A file's current version in Backblaze. */
+export type Stored = { fileId: string; size: number };
+
+/** The current version Backblaze actually stored, or null if the file is hidden or isn't there. */
+export async function currentVersion(key: string): Promise<Stored | null> {
   const info = await (await ourBucket()).getFileInfoByName(key);
-  return info ? info.contentLength : null;
+  return info ? { fileId: String(info.fileId), size: info.contentLength } : null;
 }
 
 /** Hides a file with Backblaze's hide marker. Every version stays until the 30-day lifecycle rule removes it. */
@@ -74,11 +77,11 @@ export async function hideObject(key: string) {
 }
 
 /**
- * Brings a hidden file back and returns its size, or null when no real version is
+ * Brings a hidden file back and returns its current version, or null when no real version is
  * left (the lifecycle rule removed it). Deletes the hide marker with the server key;
  * if Object Lock refuses that, copies the last real version back as the current one.
  */
-export async function restoreObject(key: string): Promise<number | null> {
+export async function restoreObject(key: string): Promise<Stored | null> {
   const bucket = await ourBucket();
 
   // Newest first. Names that only start with `key` sort after it, so stop at the first one.
@@ -102,7 +105,8 @@ export async function restoreObject(key: string): Promise<number | null> {
     for (const m of markers) await bucket.deleteFileVersion(key, m.fileId);
   } catch (error) {
     if (!(error instanceof AccessDeniedError)) throw error;
-    await bucket.copyFile({ sourceFileId: real.fileId, fileName: key });
+    const copy = await bucket.copyFile({ sourceFileId: real.fileId, fileName: key });
+    return { fileId: String(copy.fileId), size: real.size };
   }
-  return real.size;
+  return { fileId: String(real.fileId), size: real.size };
 }

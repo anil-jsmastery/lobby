@@ -4,10 +4,12 @@ import { refresh } from "next/cache";
 import { auth, currentUser } from "@clerk/nextjs/server";
 import { and, eq, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { events, files, folders, passes } from "@/lib/db/schema";
+import { events, files, folders, passes, pendingUploads } from "@/lib/db/schema";
 import {
-  downloadLink, hideObject, MAX_UPLOAD_BYTES, objectKey, restoreObject, safeContentType, storedSize, uploadLink,
+  currentVersion, downloadLink, hideObject, LINK_SECONDS, MAX_UPLOAD_BYTES, objectKey, restoreObject, safeContentType,
+  uploadLink,
 } from "@/lib/storage";
+import { lockObject } from "@/lib/bucket-events";
 import { formatBytes, mask } from "@/lib/format";
 import { ensureTeam } from "@/lib/team-data";
 import { DURATIONS, HIDDEN_KEEP_DAYS, RUNNERS, type Pass } from "@/lib/types";
@@ -98,7 +100,11 @@ export async function startUpload(input: { folderId: string; name: string; size:
   if (!folder) return { ok: false, error: "That folder isn't in this team." };
 
   const contentType = safeContentType(String(input.type ?? ""));
-  const url = await uploadLink(objectKey(orgId, folder.slug, name), contentType, size);
+  const key = objectKey(orgId, folder.slug, name);
+  const url = await uploadLink(key, contentType, size);
+  // Backblaze's event for this upload names no one, so remember who started it.
+  const pending = { actorName: await signedInName(), expiresAt: new Date(Date.now() + LINK_SECONDS * 1000) };
+  await db.insert(pendingUploads).values({ objectKey: key, ...pending }).onConflictDoUpdate({ target: pendingUploads.objectKey, set: pending });
   return { ok: true, url, contentType, name };
 }
 
@@ -119,19 +125,30 @@ export async function finishUpload(input: { folderId: string; name: string }): P
   if (!name || !folder) return { ok: false, error: "That upload doesn't match a folder in this team." };
 
   // The size comes from Backblaze, not from the browser.
-  const sizeBytes = await storedSize(objectKey(orgId, folder.slug, name));
-  if (sizeBytes === null) return { ok: false, error: `${name} didn't reach storage. Try again.` };
+  const key = objectKey(orgId, folder.slug, name);
+  const stored = await currentVersion(key);
+  if (!stored) return { ok: false, error: `${name} didn't reach storage. Try again.` };
+  const sizeBytes = stored.size;
+  const versionId = stored.fileId;
 
   const by = await signedInName();
 
   await db.transaction(async (tx) => {
+    // Backblaze's event for this upload may land first. Whichever records the version logs it.
+    await lockObject(tx, key);
+    await tx.delete(pendingUploads).where(eq(pendingUploads.objectKey, key));
+    const [known] = await tx
+      .select({ id: files.id })
+      .from(files)
+      .where(and(eq(files.folderId, folder.id), eq(files.name, name), eq(files.versionId, versionId)));
+    if (known) return;
     const [file] = await tx
       .insert(files)
-      .values({ teamId: orgId, folderId: folder.id, name, sizeBytes, addedByType: "person", addedByName: by })
+      .values({ teamId: orgId, folderId: folder.id, name, sizeBytes, versionId, addedByType: "person", addedByName: by })
       .onConflictDoUpdate({
         target: [files.folderId, files.name],
         // Uploading a name again makes a new current version in Backblaze, visible even if the old one was hidden.
-        set: { sizeBytes, addedByType: "person", addedByName: by, passId: null, addedAt: new Date(), hiddenAt: null },
+        set: { sizeBytes, versionId, addedByType: "person", addedByName: by, passId: null, addedAt: new Date(), hiddenAt: null },
       })
       .returning({ id: files.id });
     await tx.insert(events).values({
@@ -182,10 +199,16 @@ export async function hideFile(fileId: string): Promise<FileActionResult> {
   if (!file) return { ok: false, error: "That file isn't in this team." };
   if (file.hiddenAt) return { ok: true, message: "Already hidden." };
 
-  await hideObject(objectKey(orgId, file.slug, file.name));
   const by = await signedInName();
+  // The row stays locked while Backblaze hides the file, so the hide's event waits and then sees it done.
   await db.transaction(async (tx) => {
-    await tx.update(files).set({ hiddenAt: new Date() }).where(eq(files.id, file.id));
+    const [mine] = await tx
+      .update(files)
+      .set({ hiddenAt: new Date() })
+      .where(and(eq(files.id, file.id), isNull(files.hiddenAt)))
+      .returning({ id: files.id });
+    if (!mine) return;
+    await hideObject(objectKey(orgId, file.slug, file.name));
     await tx.insert(events).values({
       teamId: orgId,
       actorType: "person",
@@ -209,13 +232,14 @@ export async function restoreFile(fileId: string): Promise<FileActionResult> {
   if (!file) return { ok: false, error: "That file isn't in this team." };
   if (!file.hiddenAt) return { ok: true, message: "Already restored." };
 
-  const sizeBytes = await restoreObject(objectKey(orgId, file.slug, file.name));
-  if (sizeBytes === null) {
-    return { ok: false, error: `${file.name} was removed ${HIDDEN_KEEP_DAYS} days after it was hidden. It can't be restored.` };
-  }
   const by = await signedInName();
-  await db.transaction(async (tx) => {
-    await tx.update(files).set({ hiddenAt: null, sizeBytes }).where(eq(files.id, file.id));
+  // As with hide: the row stays locked while Backblaze restores, so the restore's events see it done.
+  const restored = await db.transaction(async (tx) => {
+    const [row] = await tx.select({ hiddenAt: files.hiddenAt }).from(files).where(eq(files.id, file.id)).for("update");
+    if (!row?.hiddenAt) return true;
+    const stored = await restoreObject(objectKey(orgId, file.slug, file.name));
+    if (!stored) return false;
+    await tx.update(files).set({ hiddenAt: null, sizeBytes: stored.size, versionId: stored.fileId }).where(eq(files.id, file.id));
     await tx.insert(events).values({
       teamId: orgId,
       actorType: "person",
@@ -224,7 +248,11 @@ export async function restoreFile(fileId: string): Promise<FileActionResult> {
       text: `Restored ${file.name} in ${file.folderName}.`,
       fileId: file.id,
     });
+    return true;
   });
+  if (!restored) {
+    return { ok: false, error: `${file.name} was removed ${HIDDEN_KEEP_DAYS} days after it was hidden. It can't be restored.` };
+  }
 
   refresh();
   return { ok: true, message: `${file.name} restored.` };

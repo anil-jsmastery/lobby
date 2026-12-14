@@ -81,8 +81,20 @@ Never granted: `deleteFiles` (`b2_delete_file_version`, permanent), `shareFiles`
 - Check: how long CORS changes take to apply, and the headers a presigned PUT preflight needs (likely `content-type`; expose `ETag`).
 
 ## Event notifications
-- Set rules with `bucket.setNotificationRules([{ name, eventTypes, objectNamePrefix, isEnabled, targetConfiguration: { targetType: 'webhook', url, hmacSha256SigningSecret } }])`. Needs `writeBucketNotifications` (server key only).
-- Verify with `requireValidWebhook({ body, signature, secret })` from `/notifications`, using header `B2_WEBHOOK_SIGNATURE_HEADER` (`X-Bz-Event-Notification-Signature: v1=<hex HMAC-SHA256 of raw body>`). Pass the raw bytes: re-serialized JSON breaks the HMAC. Return 401 on mismatch.
-- Reply 200 within 3 seconds, then process. Dedupe on `eventId`: deliveries can repeat. Payload: `events[]` with `eventType`, `objectName`, `objectSize`, `objectVersionId`, `eventTimestamp` (ms).
-- Check: the exact `eventType` names for upload, hide and delete (the SDK has `EventType.ObjectCreatedAll`).
-- Check: test events (`b2:TestEvent`): one doc says they're signed with a dummy key, another says with the rule's secret.
+Read from backblaze.com/docs and /apidocs on 2026-12-14. The docs contradict each other in places; those are Checks.
+
+- Rules: `bucket.setNotificationRules([...])` **replaces every rule on the bucket**, so read them first and keep the others. Needs `writeBucketNotifications` (`readBucketNotifications` to read). Max 25 rules per bucket.
+- Rule name: 6–63 letters, digits and `-`, not starting with `b2-`, unique in the bucket. Ours: `lobby-file-events`, prefix `teams/`.
+- URL: must be `https://` and not a Backblaze host. Ours: `https://$RAILWAY_PUBLIC_DOMAIN/api/b2/events`, set by `instrumentation.ts` when the server starts (`ensureBucketRule` in `lib/bucket-rule.ts`, which does nothing if the rule is already right).
+- Signing secret: optional, exactly 32 alphanumeric characters; without it deliveries are unsigned. Ours is worked out from `B2_SERVER_KEY` (HMAC, 32 hex characters), so there's no extra env var.
+- Event types: wildcard `*` only in the last part. One rule can mix categories, but the same type can't appear twice in a rule (`event_type_overlap`) or in two rules with overlapping prefixes (`prefix_overlap`). We ask for `b2:ObjectCreated:*` (Upload, MultipartUpload, Copy, Replica, MultipartReplica), `b2:HideMarkerCreated:*` and `b2:ObjectDeleted:*` (Delete, LifecycleRule).
+- Check: the docs name the hide event `b2:HideMarkerCreated:Hide`; the SDK's `EventType` says `b2:ObjectCreated:Hide`. We accept both. Which one the API accepts shows when the rule is set.
+- Delivery: at-least-once, so dedupe on `eventId` (table `bucket_events`). Backblaze times out after 3 seconds and retries if it doesn't get a 200. Retry count and backoff aren't stated. A rule can be suspended "based on operational policies"; a suspended rule can only be deleted and added again. Each delivery is a Class D transaction.
+- `maxEventsPerBatch` is 1–50, default 1. Iterate `events[]` anyway.
+- Headers: `X-Bz-Event-Notification-Signature: v1=<hex HMAC-SHA256 of the raw body>`, `User-Agent: B2/EventNotifications`. No timestamp header.
+- Payload fields: `accountId`, `bucketId`, `bucketName`, `eventId`, `eventTimestamp` (ms), `eventType`, `eventVersion`, `matchedRuleName`, `objectName`, `objectSize` (0 for hide markers), `objectVersionId`.
+- The event doesn't say which key wrote the file. Lobby tells them apart: a person's upload is recorded in `pending_uploads` when its link is made; any other write in a folder is put down to the agent whose Look & add pass covered it then; deletes can only come from our server key, the lifecycle rule, or someone in Backblaze directly.
+- Lobby's own hide and restore keep the file's row locked while they call Backblaze, so their events wait and then find nothing to do.
+- Test events (`b2:TestEvent`): the docs describe the web console's "Test Rule" button. Not stated whether setting a rule through the API sends one.
+- Check: test event signing: one doc says the rule's secret, another says a dummy key. The webhook logs either way ("received and verified" or "turned away … (a test event)").
+- Check: the docs say to "contact the Support team to request access" to event notifications. Setting the rule fails if the account doesn't have it.

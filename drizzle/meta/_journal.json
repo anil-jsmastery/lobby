@@ -15,6 +15,13 @@
       "when": 1796985802406,
       "tag": "0001_files_unique_name",
       "breakpoints": true
+    },
+    {
+      "idx": 2,
+      "version": "7",
+      "when": 1797261157245,
+      "tag": "0002_bucket_events",
+      "breakpoints": true
     }
   ]
 }
