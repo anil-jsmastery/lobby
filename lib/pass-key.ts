@@ -59,8 +59,18 @@ export async function createPassKey(
   };
 }
 
-/** Deletes a pass key in Backblaze. */
+/**
+ * Deletes a pass key in Backblaze. A key that's already gone counts as deleted, so a Void
+ * retried after the database failed still finishes. Throws if the key is still there.
+ */
 export async function deletePassKey(keyId: string, client?: B2Client): Promise<void> {
   client ??= await b2Server();
-  await client.deleteKey(applicationKeyId(keyId));
+  const id = applicationKeyId(keyId);
+  try {
+    await client.deleteKey(id);
+  } catch (error) {
+    // Ask Backblaze instead of reading the error's wording: the listing starts at this key ID.
+    const { keys } = await client.listKeys({ startApplicationKeyId: id, pageSize: 1 });
+    if (keys[0]?.applicationKeyId === keyId) throw error;
+  }
 }

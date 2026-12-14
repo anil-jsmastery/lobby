@@ -6,7 +6,7 @@ Read from backblaze.com/docs, /apidocs and backblaze-labs on 2026-12-11. "Check"
 - The pass rules in CLAUDE.md stay as they are. Look & add keeps `writeFiles`, including hide and overwrite.
 - Hiding counts as not deleting. Hidden files are kept 30 days so a team member can restore them, and the UI says so. Any team member can hide and restore, like the trash in any drive; only pass actions are admin-only.
 - Hides an agent makes through the MCP server don't show in the drive until event notifications arrive (step 10).
-- Step 8 tests whether `s3_delete_object` works with only `writeFiles`, and whether the MCP needs `listAllBucketNames` for a Look pass. Step 9 tests whether Void is instant.
+- Step 8 tests whether `s3_delete_object` works with only `writeFiles`, and whether the MCP needs `listAllBucketNames` for a Look pass. Step 9 tested Void: it is instant (see Application keys).
 
 ## SDK: `@backblaze-labs/b2-sdk`
 - Official, "incubating in Backblaze Labs", pre-1.0 (reference shows v0.7.0); 0.4.0 had breaking type changes. Node 22.3+. No runtime deps.
@@ -36,7 +36,9 @@ Read from backblaze.com/docs, /apidocs and backblaze-labs on 2026-12-11. "Check"
 - `bucketIds` restricts to our bucket; `namePrefix` restricts every read, write and list to names starting with it. Without `bucketIds` the prefix applies to all buckets, so always send both.
 - A prefix-restricted key must pass a matching or narrower `prefix` when listing, or the list is denied.
 - Use `teams/{team}/{folder}/` with the trailing slash, or `teams/t/docs` would also match `teams/t/docs-old/`.
-- Auth tokens last 24h. An expired key can't mint new tokens. Check (step 9): whether a token already issued keeps working until its 24h end after the key expires or is deleted. If it does, Void is not instant.
+- Auth tokens last 24h. An expired key can't mint new tokens.
+- Tested (2026-12-14, against a running agent): after Void (`b2_delete_key`), the agent's next list call failed with 403 `InvalidAccessKeyId`. A token issued before the delete stops working at once, so Void is instant.
+- Check: whether a token issued before a key *expires* keeps working until its own 24h end. Only deletion was tested.
 
 Capabilities we use:
 - `listBuckets`: `b2_list_buckets`. A bucket-restricted key must name the bucket in the request.
@@ -73,7 +75,7 @@ Never granted: `deleteFiles` (`b2_delete_file_version`, permanent), `shareFiles`
 - Tested (2026-12-11): with Object Lock on, a presigned PUT without `Content-MD5` or `x-amz-checksum-*` is refused (400). `x-amz-checksum-*` must be signed, and the SDK's presign helpers can't sign it. An unsigned `Content-MD5` works, and B2 checks it (wrong hash: 400). The browser computes it with `spark-md5`, and CORS allows `content-md5`.
 - Tested: a signed `contentLength` is enforced (a different body length: 403). The GET link's `responseContentDisposition` comes back as the response header.
 - Check: the single PUT size limit (we cap at 5 GB), and whether a presigned PUT enforces Content-Type.
-- Check (step 9): whether a presigned URL minted from a pass key (MCP `s3_get_presigned_url`) keeps working after Void.
+- Tested (2026-12-14): a presigned download link an agent made from its pass key before Void failed after Void with "The key … is not valid". Void also stops links the agent already made.
 - CORS: set it with native `corsRules` (b2_update_bucket) or S3 `PutBucketCors`, not both. Native rules aren't visible through S3. Up to 100 rules; the first match wins. Fields: `corsRuleName`, `allowedOrigins`, `allowedOperations` (`s3_put_object`, `s3_get_object`, `s3_head_object`, `b2_download_file_by_name`, …), `allowedHeaders`, `exposeHeaders`, `maxAgeSeconds` ≤ 86400.
 - Tested: B2 accepts `s3_put` (the SDK's `CORS_ALLOWED_OPERATIONS`: `s3_get`, `s3_put`, `s3_head`, `s3_delete`, plus `b2_*`; `s3_post` is rejected).
 - Check: how long CORS changes take to apply, and the headers a presigned PUT preflight needs (likely `content-type`; expose `ETag`).

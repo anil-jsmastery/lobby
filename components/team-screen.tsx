@@ -8,6 +8,7 @@ import { TeamProvider } from "@/lib/store";
 import { IssueDialog } from "./issue-dialog";
 import { NewFolderDialog } from "./new-folder-dialog";
 import { PassDialog } from "./pass-dialog";
+import { VoidDialog } from "./void-dialog";
 
 /**
  * A signed-in screen with its team's data, read from the database on each
@@ -35,6 +36,7 @@ async function WithTeam({ children }: { children: ReactNode }) {
       {children}
       <IssueDialog />
       <PassDialog />
+      <VoidDialog />
       <NewFolderDialog />
     </TeamProvider>
   );
