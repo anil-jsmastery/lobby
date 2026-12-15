@@ -1,8 +1,10 @@
 "use client";
 
 import { useState, type FormEvent } from "react";
-import { Copy, Eye, IdCard, Lock, Plus, X } from "lucide-react";
-import { ACCESS, passPrefix } from "@/lib/pass-rules";
+import Link from "next/link";
+import { Copy, CreditCard, Eye, IdCard, Lock, Plus, X } from "lucide-react";
+import { ACCESS, passPrefix, type Access } from "@/lib/pass-rules";
+import { passBlocked, planById, type PlanId } from "@/lib/plans";
 import { DURATIONS, RUNNERS, type Folder, type Pass } from "@/lib/types";
 import { closeIssue, copyText, issuePass, useLobby } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
@@ -19,7 +21,10 @@ export function IssueDialog() {
     <Modal open={!!issue} onClose={closeIssue} aria-labelledby="issue-title">
       {issue && s && (issued && issue.issued
         ? <Issued p={issued} secret={issue.issued.secret} bucket={issue.issued.bucket} now={s.now} prefix={passPrefix(s.teamId, slugOf(s.folders, issued.folder))} />
-        : <IssueForm key={issue.key} folder={issue.folder} folders={s.folders} />)}
+        : <IssueForm
+            key={issue.key} folder={issue.folder} folders={s.folders} plan={s.plan}
+            activeNow={s.passes.filter((p) => p.status === "active").length}
+          />)}
     </Modal>
   );
 }
@@ -32,12 +37,17 @@ function CloseButton() {
   );
 }
 
-function IssueForm({ folder, folders }: { folder: string; folders: Folder[] }) {
+function IssueForm({ folder, folders, plan, activeNow }: { folder: string; folders: Folder[]; plan: PlanId; activeNow: number }) {
   const [busy, setBusy] = useState(false);
+  const [access, setAccess] = useState<Access>("look");
+  const [duration, setDuration] = useState<string>("1h");
+  // The server checks the same thing. This says so before the admin clicks.
+  const ms = DURATIONS.find((d) => d.id === duration)?.ms ?? 0;
+  const blocked = passBlocked(planById(plan), { access, durationMs: ms, activeNow });
   async function submit(e: FormEvent<HTMLFormElement>) {
     e.preventDefault();
     // One click, one key.
-    if (busy) return;
+    if (busy || blocked) return;
     const form = e.currentTarget;
     const fd = new FormData(form);
     setBusy(true);
@@ -72,12 +82,12 @@ function IssueForm({ folder, folders }: { folder: string; folders: Folder[] }) {
           <legend>What it can do</legend>
           <div className="choices">
             <label className="choice">
-              <input type="radio" name="access" value="look" defaultChecked />
+              <input type="radio" name="access" value="look" checked={access === "look"} onChange={() => setAccess("look")} />
               <span className="sw" style={{ background: "var(--blue)" }}><Eye className="ic" aria-hidden /></span>
               <span><b>Look</b><small>List and open files. Nothing else.</small></span>
             </label>
             <label className="choice">
-              <input type="radio" name="access" value="look_add" />
+              <input type="radio" name="access" value="look_add" checked={access === "look_add"} onChange={() => setAccess("look_add")} />
               <span className="sw" style={{ background: "var(--green)" }}><Plus className="ic" aria-hidden /></span>
               <span><b>Look &amp; add</b><small>Also upload new files. Never remove.</small></span>
             </label>
@@ -88,7 +98,7 @@ function IssueForm({ folder, folders }: { folder: string; folders: Folder[] }) {
           <div className="durs">
             {DURATIONS.map((d) => (
               <label key={d.id} className="choice">
-                <input type="radio" name="duration" value={d.id} defaultChecked={d.id === "1h"} />{d.label}
+                <input type="radio" name="duration" value={d.id} checked={duration === d.id} onChange={() => setDuration(d.id)} />{d.label}
               </label>
             ))}
           </div>
@@ -96,9 +106,15 @@ function IssueForm({ folder, folders }: { folder: string; folders: Folder[] }) {
         <label className="f">Where the agent runs
           <select name="runner">{RUNNERS.map((r) => <option key={r}>{r}</option>)}</select>
         </label>
+        {blocked && (
+          <div className="warn" role="status">
+            <CreditCard className="ic" aria-hidden />
+            <span>{blocked} <Link href="/plan" onClick={closeIssue}>See plans</Link></span>
+          </div>
+        )}
         <div className="dlg-foot">
           <button type="button" className="btn ghost" onClick={closeIssue}>Cancel</button>
-          <button className="btn primary" type="submit" disabled={busy}>
+          <button className="btn primary" type="submit" disabled={busy || !!blocked}>
             <IdCard className="ic" aria-hidden />{busy ? "Issuing…" : "Issue pass"}
           </button>
         </div>

@@ -6,7 +6,8 @@ import { LandingActions } from "@/components/landing-actions";
 import { SIGN_UP } from "@/lib/clerk-urls";
 import { PlanCard } from "@/components/plans";
 import { Seeded } from "@/components/seeded";
-import { PLANS } from "@/lib/fake/data";
+import { PLANS } from "@/lib/plans";
+import { planPrices } from "@/lib/plan-prices";
 
 const REFUSALS = [
   { title: "Not on the pass", text: "It tried to delete a file. The pass can look, not remove." },
@@ -14,7 +15,8 @@ const REFUSALS = [
   { title: "Pass voided", text: "It tried again. The key no longer exists." },
 ];
 
-export default function Landing() {
+export default async function Landing() {
+  const prices = await planPrices();
   return (
     <>
       <div className="l-top">
@@ -104,6 +106,7 @@ export default function Landing() {
               <PlanCard
                 key={p.id}
                 plan={p}
+                price={prices[p.id]}
                 action={<Link className="btn primary" href={SIGN_UP}>{p.id === "free" ? "Start free" : `Choose ${p.name}`}</Link>}
               />
             ))}
