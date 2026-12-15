@@ -10,7 +10,7 @@ import { createContext, useContext, useMemo, useSyncExternalStore, type ReactNod
 import SparkMD5 from "spark-md5";
 import {
   finishUpload, getDownloadLink, hideFile as hideOnServer, issuePass as issueOnServer, restoreFile as restoreOnServer, startUpload,
-  voidPass as voidOnServer,
+  syncFolder as syncOnServer, voidPass as voidOnServer,
 } from "@/lib/actions";
 import { PLANS, type PlanId } from "@/lib/fake/data";
 import type { Pass, TeamData } from "@/lib/types";
@@ -138,6 +138,8 @@ export function toast(msg: string) {
 
 /* drive */
 export const selectFolder = (id: string) => set(() => ({ folder: id, showHidden: false }));
+/** Checks the open folder against Backblaze. The drive works without it, so a failure stays quiet. */
+export const syncFolder = (id: string) => void syncOnServer(id).catch(() => {});
 export const setShowHidden = (v: boolean) => set(() => ({ showHidden: v }));
 export const openNewFolder = () => set(() => ({ newFolder: counter++ }));
 export const closeNewFolder = () => set((s) => (s.newFolder === null ? {} : { newFolder: null }));

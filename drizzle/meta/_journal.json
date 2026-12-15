@@ -22,6 +22,13 @@
       "when": 1797261157245,
       "tag": "0002_bucket_events",
       "breakpoints": true
+    },
+    {
+      "idx": 3,
+      "version": "7",
+      "when": 1797262014605,
+      "tag": "0003_drop_bucket_events",
+      "breakpoints": true
     }
   ]
 }

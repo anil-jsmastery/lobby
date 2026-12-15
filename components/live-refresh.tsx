@@ -7,8 +7,8 @@ import { useRouter } from "next/navigation";
 const EVERY_MS = 10_000;
 
 /**
- * Agents add and hide files without Lobby, and Backblaze tells our webhook. This re-reads
- * the team's data while the tab is in view, so the drive and logbook keep up.
+ * Re-reads the team's data while the tab is in view, so the drive and logbook keep up
+ * with teammates and with what a folder sync found.
  */
 export function LiveRefresh() {
   const router = useRouter();

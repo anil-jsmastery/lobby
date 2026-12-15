@@ -1,6 +1,6 @@
 "use client";
 
-import { Fragment } from "react";
+import { Fragment, useEffect } from "react";
 import {
   Bot, ChevronRight, Download, Eye, EyeOff, File, FileArchive, FileSpreadsheet, FileText,
   Folder, FolderPlus, IdCard, Image as ImageIcon, Link as LinkIcon, Plus, RotateCcw, Upload,
@@ -8,7 +8,8 @@ import {
 import { HIDDEN_KEEP_DAYS, type DriveFile, type FileType } from "@/lib/types";
 import { ago, formatBytes, formatQuota } from "@/lib/format";
 import {
-  downloadFile, hideFile, openIssue, openNewFolder, openPass, restoreFile, selectFolder, setShowHidden, toast, uploadFile, useLobby,
+  downloadFile, hideFile, openIssue, openNewFolder, openPass, restoreFile, selectFolder, setShowHidden, syncFolder, toast, uploadFile,
+  useLobby,
 } from "@/lib/store";
 import { useCanManagePasses } from "@/lib/team-roles";
 
@@ -19,6 +20,11 @@ const FILE_ICONS: Record<FileType, typeof File> = {
 export function Drive() {
   const s = useLobby();
   const canManage = useCanManagePasses();
+  const open = s?.folder;
+  // Each time a folder opens, pick up what agents added or hid there in Backblaze.
+  useEffect(() => {
+    if (open) syncFolder(open);
+  }, [open]);
   if (!s) return null;
 
   const files = s.files
