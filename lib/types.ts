@@ -1,5 +1,6 @@
 // Shapes and constants the app shares between the server and the browser.
 import type { Access } from "@/lib/pass-rules";
+import type { PlanId } from "@/lib/plans";
 
 export const MIN = 60e3;
 export const HR = 60 * MIN;
@@ -71,6 +72,7 @@ export const DURATIONS = [
   { id: "8h", label: "8 hours", ms: 8 * HR },
   { id: "24h", label: "1 day", ms: DAY },
   { id: "7d", label: "7 days", ms: 7 * DAY },
+  { id: "30d", label: "30 days", ms: 30 * DAY },
 ] as const;
 
 export const RUNNERS = ["Claude Code", "JetBrains Air", "Other MCP client"];
@@ -85,4 +87,6 @@ export type TeamData = {
   passes: Pass[];
   events: LogEvent[];
   usedBytes: number;
+  /** From Clerk on each request (lib/plans.ts, planFor), never from our database. */
+  plan: PlanId;
 };

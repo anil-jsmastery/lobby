@@ -12,7 +12,6 @@ import {
   finishUpload, getDownloadLink, hideFile as hideOnServer, issuePass as issueOnServer, restoreFile as restoreOnServer, startUpload,
   syncFolder as syncOnServer, voidPass as voidOnServer,
 } from "@/lib/actions";
-import { PLANS, type PlanId } from "@/lib/fake/data";
 import type { Pass, TeamData } from "@/lib/types";
 
 export type LogFilter = "all" | "denied" | "files" | "passes";
@@ -31,9 +30,6 @@ export type UiState = {
   /** The New folder dialog, keyed so each opening starts empty. */
   newFolder: number | null;
   toast: null | { key: number; msg: string };
-  /** Until plans come from Clerk. */
-  plan: PlanId;
-  quotaGB: number;
 };
 
 const NowContext = createContext<number | null>(null);
@@ -65,7 +61,7 @@ function initial(now: number): UiState {
   if (initialCache?.now !== now) {
     initialCache = {
       now, folder: null, showHidden: false, logFilter: "all", issue: null, openPassId: null, voidingId: null,
-      newFolder: null, toast: null, plan: "team", quotaGB: 1000,
+      newFolder: null, toast: null,
     };
   }
   return initialCache;
@@ -264,14 +260,6 @@ export async function confirmVoid(id: string) {
 
 /* logbook */
 export const setLogFilter = (f: LogFilter) => set(() => ({ logFilter: f }));
-
-/* plan */
-export function switchPlan(id: PlanId) {
-  const plan = PLANS.find((p) => p.id === id);
-  if (!plan) return;
-  set(() => ({ plan: id, quotaGB: plan.quotaGB }));
-  toast(`Switched to the ${plan.name} plan.`);
-}
 
 export function copyText(text: string) {
   navigator.clipboard?.writeText(text).catch(() => {});

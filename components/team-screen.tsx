@@ -4,6 +4,7 @@ import { redirect } from "next/navigation";
 import { auth } from "@clerk/nextjs/server";
 import { SIGN_IN, WELCOME } from "@/lib/clerk-urls";
 import { loadTeam } from "@/lib/team-data";
+import { planFor } from "@/lib/plans";
 import { TeamProvider } from "@/lib/store";
 import { IssueDialog } from "./issue-dialog";
 import { LiveRefresh } from "./live-refresh";
@@ -26,12 +27,12 @@ export function TeamScreen({ children }: { children: ReactNode }) {
 async function WithTeam({ children }: { children: ReactNode }) {
   await connection();
   // The proxy already redirects, but that's navigation, not protection.
-  const { userId, orgId } = await auth({ treatPendingAsSignedOut: false });
+  const { userId, orgId, has } = await auth({ treatPendingAsSignedOut: false });
   if (!userId) redirect(SIGN_IN);
   if (!orgId) redirect(WELCOME);
   // eslint-disable-next-line react-hooks/purity -- read once per request, after connection()
   const now = Date.now();
-  const data = await loadTeam(orgId, now);
+  const data = await loadTeam(orgId, now, planFor(has).id);
   return (
     <TeamProvider now={now} data={data}>
       {children}

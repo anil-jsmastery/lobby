@@ -6,7 +6,7 @@ import { LandingActions } from "@/components/landing-actions";
 import { SIGN_UP } from "@/lib/clerk-urls";
 import { PlanCard } from "@/components/plans";
 import { Seeded } from "@/components/seeded";
-import { PLANS } from "@/lib/fake/data";
+import { PLANS } from "@/lib/plans";
 
 const REFUSALS = [
   { title: "Not on the pass", text: "It tried to delete a file. The pass can look, not remove." },

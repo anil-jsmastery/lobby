@@ -1,13 +1,13 @@
 import type { Metadata } from "next";
-import { Seeded } from "@/components/seeded";
+import { TeamScreen } from "@/components/team-screen";
 import { Plans } from "@/components/plans";
 
 export const metadata: Metadata = { title: "Plan" };
 
 export default function Page() {
   return (
-    <Seeded>
+    <TeamScreen>
       <Plans />
-    </Seeded>
+    </TeamScreen>
   );
 }

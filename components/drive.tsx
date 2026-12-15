@@ -7,6 +7,7 @@ import {
 } from "lucide-react";
 import { HIDDEN_KEEP_DAYS, type DriveFile, type FileType } from "@/lib/types";
 import { ago, formatBytes, formatQuota } from "@/lib/format";
+import { planById } from "@/lib/plans";
 import {
   downloadFile, hideFile, openIssue, openNewFolder, openPass, restoreFile, selectFolder, setShowHidden, syncFolder, toast, uploadFile,
   useLobby,
@@ -33,7 +34,8 @@ export function Drive() {
   const hiddenCount = s.files.filter((f) => f.folder === s.folder && f.hidden).length;
   const passes = s.passes.filter((p) => p.folder === s.folder && p.status === "active");
   const name = s.folders.find((f) => f.id === s.folder)?.name ?? "";
-  const quotaBytes = s.quotaGB * 1e9;
+  const quotaGB = planById(s.plan).storageGB;
+  const quotaBytes = quotaGB * 1e9;
 
   return (
     <div className="drive">
@@ -49,7 +51,7 @@ export function Drive() {
           ))}
         </div>
         <div className="meter">
-          <b>{formatBytes(s.usedBytes)}</b> <span style={{ color: "#9DA4AC" }}>of {formatQuota(s.quotaGB)}</span>
+          <b>{formatBytes(s.usedBytes)}</b> <span style={{ color: "#9DA4AC" }}>of {formatQuota(quotaGB)}</span>
           <div className="bar"><i style={{ width: `${Math.min(100, (s.usedBytes / quotaBytes) * 100)}%` }} /></div>
           <small>Stored on Backblaze B2, encrypted at rest</small>
         </div>

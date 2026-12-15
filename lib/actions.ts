@@ -2,16 +2,17 @@
 
 import { refresh } from "next/cache";
 import { auth, currentUser } from "@clerk/nextjs/server";
-import { and, eq, isNull } from "drizzle-orm";
+import { and, count, eq, gt, isNull } from "drizzle-orm";
 import { db } from "@/lib/db";
-import { events, files, folders, passes, pendingUploads } from "@/lib/db/schema";
+import { events, files, folders, passes, pendingUploads, teams } from "@/lib/db/schema";
 import {
   currentVersion, downloadLink, hideObject, LINK_SECONDS, MAX_UPLOAD_BYTES, objectKey, restoreObject, safeContentType,
   uploadLink,
 } from "@/lib/storage";
 import { lockObject, syncFolder as syncWithBackblaze } from "@/lib/folder-sync";
 import { formatBytes, mask } from "@/lib/format";
-import { ensureTeam } from "@/lib/team-data";
+import { ensureTeam, storedBytes } from "@/lib/team-data";
+import { passBlocked, planFor, storageBlocked } from "@/lib/plans";
 import { DURATIONS, HIDDEN_KEEP_DAYS, RUNNERS, type Pass } from "@/lib/types";
 import { ACCESS, type Access } from "@/lib/pass-rules";
 import { createPassKey, deletePassKey } from "@/lib/pass-key";
@@ -99,7 +100,7 @@ export type StartUploadResult =
 
 /** A link the browser PUTs one file to, inside the open folder's path. Any member can upload. */
 export async function startUpload(input: { folderId: string; name: string; size: number; type: string }): Promise<StartUploadResult> {
-  const { orgId } = await auth();
+  const { orgId, has } = await auth();
   if (!orgId) return { ok: false, error: "Pick a team first." };
 
   const name = cleanFileName(input.name);
@@ -110,6 +111,8 @@ export async function startUpload(input: { folderId: string; name: string; size:
 
   const folder = await teamFolder(orgId, String(input.folderId ?? ""));
   if (!folder) return { ok: false, error: "That folder isn't in this team." };
+  const full = storageBlocked(planFor(has), await storedBytes(orgId), size);
+  if (full) return { ok: false, error: full };
 
   const contentType = safeContentType(String(input.type ?? ""));
   const key = objectKey(orgId, folder.slug, name);
@@ -272,6 +275,15 @@ export async function restoreFile(fileId: string): Promise<FileActionResult> {
 
 const MAX_AGENT = 60;
 
+/** Passes not voided and not yet expired: what the plan's pass limit counts. */
+async function activePasses(q: Pick<typeof db, "select">, teamId: string) {
+  const [row] = await q
+    .select({ n: count() })
+    .from(passes)
+    .where(and(eq(passes.teamId, teamId), isNull(passes.voidedAt), gt(passes.expiresAt, new Date())));
+  return row?.n ?? 0;
+}
+
 /** `bucket` is the bucket's name, for the agent's first message: the MCP server has no default bucket or prefix setting. */
 export type IssuePassResult = { ok: true; pass: Pass; secret: string; bucket: string } | { ok: false; error: string };
 
@@ -298,6 +310,10 @@ export async function issuePass(input: {
   if (!folder) return { ok: false, error: "That folder isn't in this team." };
   const bucket = process.env.B2_BUCKET_NAME;
   if (!bucket) throw new Error("Missing B2_BUCKET_NAME");
+  const plan = planFor(has);
+  const wanted = { access: access as Access, durationMs: duration.ms };
+  const blocked = passBlocked(plan, { ...wanted, activeNow: await activePasses(db, orgId) });
+  if (blocked) return { ok: false, error: blocked };
 
   const issuedAt = new Date();
   const key = await createPassKey({
@@ -308,9 +324,12 @@ export async function issuePass(input: {
   });
   const by = await signedInName();
 
-  let id: string;
+  let id: string | null;
   try {
     id = await db.transaction(async (tx) => {
+      // Count again with the team locked, so two admins issuing at once can't pass the limit.
+      await tx.select({ id: teams.id }).from(teams).where(eq(teams.id, orgId)).for("update");
+      if (passBlocked(plan, { ...wanted, activeNow: await activePasses(tx, orgId) })) return null;
       const [pass] = await tx
         .insert(passes)
         .values({
@@ -333,6 +352,10 @@ export async function issuePass(input: {
     // A key with no saved pass couldn't be shown or voided, so it mustn't stay live.
     await deletePassKey(key.keyId).catch(() => {});
     throw error;
+  }
+  if (!id) {
+    await deletePassKey(key.keyId).catch(() => {});
+    return { ok: false, error: passBlocked(plan, { ...wanted, activeNow: Infinity }) ?? "The team's plan is full." };
   }
 
   refresh();
