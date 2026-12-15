@@ -91,3 +91,10 @@ Never granted: `deleteFiles` (`b2_delete_file_version`, permanent), `shareFiles`
 - `listFileNames` returns `upload` and `folder` rows; the sync keeps `upload` and `copy`.
 - Changes appear the next time someone opens the folder, not live. Team screens re-read the database every 10 seconds, so others see a sync's result.
 - Check: how slow the listing gets for a folder with thousands of files.
+
+## Cron job (`scripts/cron.mts`, Railway service `lobby-cron`)
+- Every 15 minutes (`*/15 * * * *`, UTC), `npm run cron`, with the app's variables (Railway references to the `lobby` service). It exits when done: Railway skips later runs while one is still going.
+- Logs each pass that ran out of time once ("The pass for … ran out of time.", from Lobby), using `passes.expired_at`.
+- Lists keys with the server key and deletes every `lobby-pass-…` key whose pass is voided or out of time. Keys that match no pass are left alone.
+- Runs the folder sync for each folder that had an active Look & add pass at any time in the last hour, so agents' files are logged even if nobody opens the folder.
+- Check: whether Backblaze still lists a key after it expires. Deleting one is harmless either way.

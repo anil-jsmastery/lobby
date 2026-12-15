@@ -11,7 +11,8 @@
     "db:migrate": "node --env-file-if-exists=.env.local scripts/migrate.mjs",
     "db:studio": "drizzle-kit studio",
     "b2:setup": "node --disable-warning=MODULE_TYPELESS_PACKAGE_JSON scripts/b2-setup.ts",
-    "test": "vitest run"
+    "test": "vitest run",
+    "cron": "node --conditions=react-server --import tsx scripts/cron.mts"
   },
   "dependencies": {
     "@backblaze-labs/b2-sdk": "^0.7.0",
@@ -22,7 +23,8 @@
     "pg": "^8.23.1",
     "react": "19.3.1",
     "react-dom": "19.3.1",
-    "spark-md5": "^3.0.2"
+    "spark-md5": "^3.0.2",
+    "tsx": "^4.23.16"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
