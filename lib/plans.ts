@@ -11,8 +11,7 @@ export type Plan = {
   /** The plan's slug in Clerk Billing (organization plans). */
   clerkSlug: string;
   name: string;
-  /** For display. Clerk's checkout charges the price set in Clerk. */
-  price: string;
+  /** Next to the price, which comes from Clerk (lib/plan-prices.ts). */
   per: string;
   storageGB: number;
   /** Passes active at once. null means unlimited. */
@@ -23,15 +22,15 @@ export type Plan = {
 
 export const PLANS: readonly Plan[] = [
   {
-    id: "free", clerkSlug: "free_org", name: "Free", price: "$0", per: "per team",
+    id: "free", clerkSlug: "free_org", name: "Free", per: "per team",
     storageGB: 10, activePasses: 3, access: ["look"], longestPassMs: DAY,
   },
   {
-    id: "team", clerkSlug: "team", name: "Team", price: "$12", per: "per month",
+    id: "team", clerkSlug: "team", name: "Team", per: "per month",
     storageGB: 1000, activePasses: 25, access: ["look", "look_add"], longestPassMs: 7 * DAY,
   },
   {
-    id: "business", clerkSlug: "business", name: "Business", price: "$40", per: "per month",
+    id: "business", clerkSlug: "business", name: "Business", per: "per month",
     storageGB: 5000, activePasses: null, access: ["look", "look_add"], longestPassMs: 30 * DAY,
   },
 ];

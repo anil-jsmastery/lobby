@@ -6,18 +6,19 @@ import { Check } from "lucide-react";
 import { useAuth, useOrganization } from "@clerk/nextjs";
 import { CheckoutButton, SubscriptionDetailsButton, usePlans } from "@clerk/nextjs/experimental";
 import { planLines, PLANS, type Plan } from "@/lib/plans";
+import type { PlanPrices } from "@/lib/plan-prices";
 import { toast, useLobby } from "@/lib/store";
 
 /** Clerk's permission for changing a team's plan. Admins have it by default. */
 const MANAGE_BILLING = { permission: "org:sys_billing:manage" } as const;
 
 /** One plan card. `action` is its button or link. */
-export function PlanCard({ plan, current = false, action }: { plan: Plan; current?: boolean; action: ReactNode }) {
+export function PlanCard({ plan, price, current = false, action }: { plan: Plan; price?: string; current?: boolean; action: ReactNode }) {
   return (
     <div className={`plan${current ? " current" : ""}`}>
       <div className="plate">
         <h3>{plan.name}</h3>
-        <div className="price">{plan.price}<small>{plan.per}</small></div>
+        {price && <div className="price">{price}<small>{plan.per}</small></div>}
       </div>
       <ul>{planLines(plan).map((l) => <li key={l}><Check className="ic" aria-hidden />{l}</li>)}</ul>
       {action}
@@ -25,7 +26,8 @@ export function PlanCard({ plan, current = false, action }: { plan: Plan; curren
   );
 }
 
-export function Plans() {
+/** `prices` come from Clerk, read on the server. */
+export function Plans({ prices }: { prices: PlanPrices }) {
   const s = useLobby();
   const router = useRouter();
   const { has, getToken } = useAuth();
@@ -72,7 +74,7 @@ export function Plans() {
         </div>
       </div>
       <div className="plans">
-        {PLANS.map((p) => <PlanCard key={p.id} plan={p} current={p.id === s?.plan} action={action(p)} />)}
+        {PLANS.map((p) => <PlanCard key={p.id} plan={p} price={prices[p.id]} current={p.id === s?.plan} action={action(p)} />)}
       </div>
       <p className="note">
         Billing runs on Clerk. Owners can change or cancel the plan at any time.
