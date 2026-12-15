@@ -64,6 +64,8 @@ export const passes = pgTable(
     expiresAt: at("expires_at").notNull(),
     voidedAt: at("voided_at"),
     voidedByName: text("voided_by_name"),
+    /** When the cron job logged that the pass ran out of time. */
+    expiredAt: at("expired_at"),
   },
   (t) => [index("passes_team").on(t.teamId)],
 );

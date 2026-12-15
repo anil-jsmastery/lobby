@@ -8,3 +8,6 @@ const g = globalThis as unknown as { lobbyPool?: Pool };
 const pool = (g.lobbyPool ??= new Pool({ connectionString: process.env.DATABASE_URL, max: 5 }));
 
 export const db = drizzle(pool, { schema });
+
+/** For one-off processes like the cron job, which must close their connections to exit. */
+export const closeDb = () => pool.end();

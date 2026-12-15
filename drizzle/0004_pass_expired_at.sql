@@ -1,0 +1,1 @@
+ALTER TABLE "passes" ADD COLUMN "expired_at" timestamp with time zone;
